@@ -283,6 +283,7 @@
       <div class="grid dash">
         <div>
           <section class="hero">
+            ${BRAND.logo ? `<img class="hero-mono" src="${esc(BRAND.logo)}" alt="">` : ''}
             <div class="eyebrow">Encaissé ce mois</div>
             <div class="hero-amount num">${money(cur)}<span>FCFA</span></div>
             <div class="hero-sub">
@@ -747,6 +748,7 @@
     const lb = lastBackup();
     view.innerHTML = `
       <div class="page-head"><div><div class="eyebrow">Application</div><h1>Réglages</h1></div></div>
+      ${BRAND.logoFull ? `<section class="card logo-card" style="margin-bottom:20px"><img src="${esc(BRAND.logoFull)}" alt="Logo ${esc(BRAND.name)}"><div><b>${esc(BRAND.name)}</b><span>${esc(BRAND.tagline)}</span></div></section>` : ''}
       <div class="grid two">
         <section class="card">
           <div class="card-head"><h2>Sauvegarde des données</h2></div>
@@ -772,7 +774,7 @@
             <button class="btn sm secondary" id="inst">${isStandalone() ? 'Installée' : 'Installer'}</button></div>
         </section>
       </div>
-      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.3</p>
+      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.4</p>
     `;
     $('#exp').addEventListener('click', async () => { await exportData(); reglages(); });
     $$('[data-theme]', view).forEach(b => b.addEventListener('click', () => {

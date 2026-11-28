@@ -2,8 +2,9 @@
 // puis indiquer son nom ci-dessous, par exemple logo: 'icons/logo.png'.
 const BRAND = {
   name: 'Al Abrare Shop',
-  tagline: 'Atelier de couture',
-  monogram: 'A',
-  logo: null,
+  tagline: 'Couture Homme & Femme',
+  monogram: 'AS',
+  logo: 'icons/monogram-or.png',
+  logoFull: 'icons/logo.jpg',
   phonePrefix: '+227',
 };

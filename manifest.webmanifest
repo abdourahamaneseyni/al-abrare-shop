@@ -1,17 +1,16 @@
 {
   "name": "Al Abrare Shop",
   "short_name": "Al Abrare",
-  "description": "Gestion de l'atelier de couture : clients, mesures, commandes et paiements.",
+  "description": "Gestion de l'atelier Al Abrare Shop, couture homme et femme : clients, mesures, commandes et paiements.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f3ee",
-  "theme_color": "#2a1530",
+  "background_color": "#1f2024",
+  "theme_color": "#1f2024",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -1,9 +1,9 @@
 // Permet à l'application de fonctionner sans internet.
-const CACHE = 'al-abrare-v3';
+const CACHE = 'al-abrare-v4';
 const FILES = [
   './', 'index.html', 'css/style.css', 'js/config.js', 'js/icons.js', 'js/db.js', 'js/app.js',
   'manifest.webmanifest', 'fonts/manrope.woff2', 'fonts/fraunces.woff2',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/favicon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/monogram-or.png', 'icons/logo.jpg',
 ];
 
 self.addEventListener('install', e => {
