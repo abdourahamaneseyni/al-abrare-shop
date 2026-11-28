@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7a2e5c">
+  <meta name="description" content="Logiciel de gestion de l'atelier de couture Al Abrare Shop">
+  <title>Al Abrare Shop</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="32" height="32">
+      <span>Al Abrare Shop</span>
+    </div>
+    <button id="installBtn" class="btn small ghost" hidden>Installer</button>
+  </header>
+
+  <main id="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="Navigation principale">
+    <a href="#/" data-tab="accueil"><span class="ico">🏠</span><span>Accueil</span></a>
+    <a href="#/clients" data-tab="clients"><span class="ico">👥</span><span>Clients</span></a>
+    <a href="#/commandes" data-tab="commandes"><span class="ico">🧵</span><span>Commandes</span></a>
+    <a href="#/reglages" data-tab="reglages"><span class="ico">⚙️</span><span>Réglages</span></a>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
