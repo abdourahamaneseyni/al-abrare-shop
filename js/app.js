@@ -2,59 +2,75 @@
 (() => {
   'use strict';
 
-  // ---------- Réglages fixes ----------
+  // ================= Données fixes =================
   const MESURES = [
-    ['cou', 'Tour de cou'],
-    ['epaules', 'Épaules'],
-    ['poitrine', 'Poitrine'],
-    ['taille', 'Taille'],
-    ['hanches', 'Hanches'],
-    ['longueurManche', 'Longueur manche'],
-    ['tourBras', 'Tour de bras'],
-    ['poignet', 'Poignet'],
-    ['longueurHaut', 'Longueur haut'],
-    ['longueurRobe', 'Longueur robe / boubou'],
-    ['tourCuisse', 'Tour de cuisse'],
-    ['longueurPantalon', 'Longueur pantalon'],
-    ['basPantalon', 'Bas du pantalon'],
+    ['cou', 'Tour de cou'], ['epaules', 'Épaules'], ['poitrine', 'Poitrine'],
+    ['taille', 'Taille'], ['hanches', 'Hanches'], ['longueurManche', 'Longueur manche'],
+    ['tourBras', 'Tour de bras'], ['poignet', 'Poignet'], ['longueurHaut', 'Longueur haut'],
+    ['longueurRobe', 'Longueur robe / boubou'], ['tourCuisse', 'Tour de cuisse'],
+    ['longueurPantalon', 'Longueur pantalon'], ['basPantalon', 'Bas du pantalon'],
   ];
-  const STATUTS = {
-    en_cours: { label: 'En cours', cls: 'st-encours' },
-    pret: { label: 'Prêt', cls: 'st-pret' },
-    livre: { label: 'Livré', cls: 'st-livre' },
-  };
+  const STATUTS = [
+    ['en_cours', 'En cours', 'scissors'],
+    ['pret', 'Prêt', 'package'],
+    ['livre', 'Livré', 'circle-check'],
+  ];
+  const STATUT = Object.fromEntries(STATUTS.map(([k, l, i]) => [k, { label: l, icon: i }]));
 
-  // ---------- Petits outils ----------
-  const $ = (sel, root = document) => root.querySelector(sel);
+  // ================= Outils =================
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const view = $('#view');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fcfa = n => new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)) + ' FCFA';
-  const today = () => new Date().toISOString().slice(0, 10);
-  const dateFr = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-  const num = v => { const n = parseFloat(String(v).replace(/\s/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
-
+  const nf = new Intl.NumberFormat('fr-FR');
+  const money = n => nf.format(Math.round(n || 0));
+  const fcfa = n => `${money(n)} <small class="cur">FCFA</small>`;
+  const fcfaTxt = n => `${money(n)} FCFA`;
+  const iso = d => { const z = new Date(d); z.setMinutes(z.getMinutes() - z.getTimezoneOffset()); return z.toISOString().slice(0, 10); };
+  const today = () => iso(new Date());
+  const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+  const dateFr = (d, opt = { day: 'numeric', month: 'short' }) => d ? new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', opt) : '—';
+  const dateLong = d => dateFr(d, { weekday: 'long', day: 'numeric', month: 'long' });
+  const num = v => { const n = parseFloat(String(v ?? '').replace(/[\s  ]/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
   const paye = c => (c.paiements || []).reduce((s, p) => s + num(p.montant), 0);
   const reste = c => Math.max(0, num(c.prix) - paye(c));
+  const pct = c => num(c.prix) > 0 ? Math.min(100, Math.round(paye(c) / num(c.prix) * 100)) : 100;
+  const initials = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const avClass = id => 'av' + ([...String(id)].reduce((s, c) => s + c.charCodeAt(0), 0) % 6);
+  const avatar = (c, lg) => `<span class="avatar ${avClass(c?.id || 'x')} ${lg ? 'lg' : ''}">${esc(initials(c?.nom))}</span>`;
+  const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 
-  function toast(msg) {
+  function relDay(d) {
+    if (!d) return 'Sans date';
+    const n = daysBetween(today(), d);
+    if (n === 0) return "Aujourd'hui";
+    if (n === 1) return 'Demain';
+    if (n === -1) return 'Hier';
+    if (n < 0) return `Retard de ${-n} j`;
+    if (n < 7) return dateFr(d, { weekday: 'long' });
+    return dateFr(d);
+  }
+  function relPast(d) {
+    if (!d) return '';
+    const n = daysBetween(d, today());
+    if (n <= 0) return "Aujourd'hui";
+    if (n === 1) return 'Hier';
+    if (n < 7) return `Il y a ${n} jours`;
+    return dateFr(d);
+  }
+  const isLate = c => c.statut !== 'livre' && c.dateLivraison && c.dateLivraison < today();
+
+  function toast(msg, ic = 'circle-check') {
     const t = $('#toast');
-    t.textContent = msg;
+    t.innerHTML = icon(ic) + esc(msg);
     t.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+    toast._t = setTimeout(() => t.classList.remove('show'), 2400);
   }
 
-  function telLink(tel) {
-    if (!tel) return '';
-    const clean = tel.replace(/[^\d+]/g, '');
-    return `<a class="btn small ghost" href="tel:${esc(clean)}">📞 Appeler</a>
-            <a class="btn small ghost" href="https://wa.me/${esc(clean.replace(/^\+/, ''))}" target="_blank" rel="noopener">💬 WhatsApp</a>`;
-  }
-
-  function statutBadge(s) {
-    const st = STATUTS[s] || STATUTS.en_cours;
-    return `<span class="badge ${st.cls}">${st.label}</span>`;
-  }
+  const pill = s => `<span class="pill ${s}">${STATUT[s]?.label || ''}</span>`;
+  const empty = (ic, title, text, cta = '') =>
+    `<div class="empty"><div class="ill">${icon(ic)}</div><b>${title}</b><p>${text}</p>${cta}</div>`;
 
   async function load() {
     const [clients, commandes] = await Promise.all([DB.all('clients'), DB.all('commandes')]);
@@ -62,61 +78,264 @@
     return { clients, commandes, byId };
   }
 
-  // ---------- Écrans ----------
-  async function accueil() {
-    const { clients, commandes, byId } = await load();
-    const actives = commandes.filter(c => c.statut !== 'livre');
-    const prets = commandes.filter(c => c.statut === 'pret');
-    const dette = commandes.reduce((s, c) => s + reste(c), 0);
-    const t = today();
-    const aLivrer = actives
-      .filter(c => c.dateLivraison)
-      .sort((a, b) => a.dateLivraison.localeCompare(b.dateLivraison))
-      .slice(0, 8);
-
-    view.innerHTML = `
-      <h1>Bonjour 👋</h1>
-      <div class="stats">
-        <div class="stat"><b>${clients.length}</b><span>Clients</span></div>
-        <div class="stat"><b>${actives.length}</b><span>Commandes en cours</span></div>
-        <div class="stat"><b>${prets.length}</b><span>Prêtes à livrer</span></div>
-        <div class="stat warn"><b>${fcfa(dette)}</b><span>Reste à encaisser</span></div>
-      </div>
-      <div class="row gap">
-        <a class="btn" href="#/commandes/nouvelle">+ Nouvelle commande</a>
-        <a class="btn ghost" href="#/clients/nouveau">+ Nouveau client</a>
-      </div>
-      <h2>Prochaines livraisons</h2>
-      ${aLivrer.length ? `<ul class="list">${aLivrer.map(c => {
-        const cl = byId[c.clientId];
-        const late = c.dateLivraison < t;
-        return `<li><a href="#/commandes/${c.id}">
-          <div><b>${esc(c.modele || 'Commande')}</b><small>${esc(cl ? cl.nom : 'Client supprimé')}</small></div>
-          <div class="right"><small class="${late ? 'late' : ''}">${late ? '⚠️ En retard · ' : ''}${dateFr(c.dateLivraison)}</small>${statutBadge(c.statut)}</div>
-        </a></li>`;
-      }).join('')}</ul>` : `<p class="empty">Aucune livraison prévue.</p>`}
-    `;
+  // ================= Fenêtres =================
+  function sheet(html, onMount) {
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grip"></div>${html}</div>`;
+    document.body.appendChild(ov);
+    document.body.style.overflow = 'hidden';
+    const close = () => {
+      if (ov.classList.contains('out')) return;
+      ov.classList.add('out');
+      document.body.style.overflow = '';
+      setTimeout(() => ov.remove(), 200);
+      document.removeEventListener('keydown', onKey);
+    };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.addEventListener('click', e => { if (e.target === ov || e.target.closest('[data-close]')) close(); });
+    onMount?.(ov.firstElementChild, close);
+    const f = ov.querySelector('[autofocus]');
+    if (f) setTimeout(() => f.focus(), 250);
+    return close;
   }
 
+  function confirmBox(title, text, okLabel = 'Supprimer') {
+    return new Promise(resolve => {
+      let done = false;
+      const close = sheet(`
+        <h3>${esc(title)}</h3><p>${esc(text)}</p>
+        <div class="actions">
+          <button class="btn secondary" data-close>Annuler</button>
+          <button class="btn danger" id="ok">${icon('trash-2')}${esc(okLabel)}</button>
+        </div>`, (el, cl) => {
+        $('#ok', el).addEventListener('click', () => { done = true; resolve(true); cl(); });
+      });
+      const obs = new MutationObserver(() => {
+        if (!document.body.contains($('#ok'))) { obs.disconnect(); if (!done) resolve(false); }
+      });
+      obs.observe(document.body, { childList: true });
+      return close;
+    });
+  }
+
+  function quickAdd() {
+    sheet(`
+      <h3>Que voulez-vous ajouter ?</h3>
+      <div class="action-list">
+        <a href="#/commandes/nouvelle" data-close><span class="thumb tone-brand">${icon('scissors')}</span><span>Nouvelle commande<small>Modèle, prix, avance, livraison</small></span></a>
+        <a href="#/clients/nouveau" data-close><span class="thumb tone-gold">${icon('user')}</span><span>Nouveau client<small>Coordonnées et mesures</small></span></a>
+        <a href="#/commandes?f=dettes" data-close><span class="thumb tone-good">${icon('hand-coins')}</span><span>Encaisser un paiement<small>Choisir une commande impayée</small></span></a>
+      </div>`);
+  }
+
+  function paySheet(c, after) {
+    const r = reste(c);
+    const presets = [...new Set([r, Math.round(r / 2 / 500) * 500, 5000, 10000].filter(v => v > 0 && v <= r))].slice(0, 4);
+    sheet(`
+      <h3>Encaisser un paiement</h3>
+      <p>${esc(c.modele)} · reste ${fcfaTxt(r)}</p>
+      <form id="pf">
+        <label class="field"><span class="sr-only">Montant</span>
+          <input class="amount-input" name="m" inputmode="numeric" placeholder="0" autocomplete="off" autofocus>
+        </label>
+        <div class="chips-q">${presets.map(v => `<button type="button" data-v="${v}">${v === r ? 'Tout : ' : ''}${money(v)}</button>`).join('')}</div>
+        <div class="actions">
+          <button class="btn secondary" type="button" data-close>Annuler</button>
+          <button class="btn" type="submit">${icon('check')}Encaisser</button>
+        </div>
+      </form>`, (el, close) => {
+      const inp = $('input', el);
+      inp.addEventListener('input', () => {
+        const v = num(inp.value);
+        inp.value = v ? money(v) : '';
+      });
+      $$('[data-v]', el).forEach(b => b.addEventListener('click', () => { inp.value = money(+b.dataset.v); inp.focus(); }));
+      $('#pf', el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const m = num(inp.value);
+        if (m <= 0) { inp.focus(); return toast('Saisissez un montant', 'triangle-alert'); }
+        (c.paiements ||= []).push({ montant: m, date: today() });
+        await DB.put('commandes', c);
+        close();
+        toast(reste(c) === 0 ? 'Commande soldée' : `${fcfaTxt(m)} encaissés`);
+        after?.();
+      });
+    });
+  }
+
+  // ================= Graphique =================
+  function monthlyChart(commandes) {
+    const now = new Date();
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d, total: 0 });
+    }
+    const idx = Object.fromEntries(months.map((m, i) => [m.key, i]));
+    commandes.forEach(c => (c.paiements || []).forEach(p => {
+      const k = (p.date || '').slice(0, 7);
+      if (k in idx) months[idx[k]].total += num(p.montant);
+    }));
+    return months;
+  }
+
+  function chartSvg(months) {
+    const W = 600, H = 100, pad = 0, gap = 18;
+    const max = Math.max(1, ...months.map(m => m.total));
+    const bw = (W - gap * (months.length - 1)) / months.length;
+    const bars = months.map((m, i) => {
+      const h = m.total > 0 ? Math.max(6, (m.total / max) * (H - pad - 8)) : 3;
+      const x = i * (bw + gap), y = H - pad - h, r = Math.min(6, h / 2);
+      const path = `M${x},${H - pad} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${H - pad} Z`;
+      return `<g data-i="${i}">
+        <path class="bar ${i === months.length - 1 ? 'cur' : ''}" d="${path}"/>
+        <rect class="bar-hit" x="${x - gap / 2}" y="0" width="${bw + gap}" height="${H}"/>
+      </g>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Encaissements des 6 derniers mois">
+      <line class="base" x1="0" x2="${W}" y1="${H}" y2="${H}"/>${bars}</svg>
+      <div class="chart-lbls">${months.map(m => `<span>${m.d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</span>`).join('')}</div>`;
+  }
+
+  function bindChart(root, months) {
+    const tip = $('.tip', root), svg = $('svg', root);
+    const show = g => {
+      $$('.bar', svg).forEach(b => b.classList.remove('hl'));
+      const i = +g.dataset.i, m = months[i];
+      $('.bar', g).classList.add('hl');
+      const bb = $('.bar', g).getBoundingClientRect(), rb = root.getBoundingClientRect();
+      tip.innerHTML = `<small>${m.d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</small>${fcfaTxt(m.total)}`;
+      tip.style.left = Math.min(Math.max(bb.left - rb.left + bb.width / 2, 60), rb.width - 60) + 'px';
+      tip.style.top = (bb.top - rb.top) + 'px';
+      tip.classList.add('show');
+    };
+    $$('g[data-i]', svg).forEach(g => {
+      g.addEventListener('pointerenter', () => show(g));
+      g.addEventListener('click', () => show(g));
+    });
+    svg.addEventListener('pointerleave', () => { tip.classList.remove('show'); $$('.bar', svg).forEach(b => b.classList.remove('hl')); });
+  }
+
+  // ================= Tableau de bord =================
+  async function accueil() {
+    const { clients, commandes, byId } = await load();
+    const t = today();
+    const actives = commandes.filter(c => c.statut !== 'livre');
+    const prets = commandes.filter(c => c.statut === 'pret');
+    const late = actives.filter(isLate);
+    const dette = commandes.reduce((s, c) => s + reste(c), 0);
+    const months = monthlyChart(commandes);
+    const cur = months[5].total, prev = months[4].total;
+    const delta = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
+    const h = new Date().getHours();
+    const hello = h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+
+    const groups = [
+      ['En retard', 'late', actives.filter(c => c.dateLivraison && c.dateLivraison < t)],
+      ["Aujourd'hui", '', actives.filter(c => c.dateLivraison === t)],
+      ['Cette semaine', '', actives.filter(c => c.dateLivraison > t && c.dateLivraison <= addDays(t, 7))],
+    ].filter(g => g[2].length);
+
+    const payments = commandes.flatMap(c => (c.paiements || []).map(p => ({ ...p, c })))
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
+
+    const orderRow = c => {
+      const cl = byId[c.clientId];
+      return `<a class="rowi" href="#/commandes/${c.id}">
+        ${avatar(cl)}
+        <span class="body"><span class="t">${esc(c.modele)}</span><span class="s">${esc(cl?.nom || 'Client supprimé')}</span></span>
+        <span class="end">${pill(c.statut)}<span class="s ${isLate(c) ? 'late-txt' : ''}">${relDay(c.dateLivraison)}</span></span>
+      </a>`;
+    };
+
+    view.innerHTML = `
+      <div class="page-head">
+        <div><div class="eyebrow">${esc(dateLong(t))}</div><h1>${hello} 👋</h1></div>
+        <div class="actions desk-only">
+          <a class="btn secondary" href="#/clients/nouveau">${icon('user')}Nouveau client</a>
+          <a class="btn" href="#/commandes/nouvelle">${icon('plus')}Nouvelle commande</a>
+        </div>
+      </div>
+
+      <div class="grid dash">
+        <div>
+          <section class="hero">
+            <div class="eyebrow">Encaissé ce mois</div>
+            <div class="hero-amount num">${money(cur)}<span>FCFA</span></div>
+            <div class="hero-sub">
+              ${delta !== null ? `<span class="trend ${delta < 0 ? 'down' : ''}">${icon('trending-up')}${delta > 0 ? '+' : ''}${delta} %</span><span>par rapport au mois dernier</span>` : `<span>Mois dernier : ${fcfaTxt(prev)}</span>`}
+            </div>
+            <div class="chart">${chartSvg(months)}<div class="tip"></div></div>
+            <div class="hero-split">
+              <div><small>Reste à encaisser</small><b class="num">${fcfaTxt(dette)}</b></div>
+              <div><small>Commandes en cours</small><b class="num">${actives.length}</b></div>
+            </div>
+          </section>
+
+          <div class="kpis">
+            <a class="kpi" href="#/commandes?f=actives"><span class="ico tone-info">${icon('scissors')}</span><b>${actives.length - prets.length}</b><span>En confection</span></a>
+            <a class="kpi" href="#/commandes?f=pret"><span class="ico tone-good">${icon('package')}</span><b>${prets.length}</b><span>Prêtes à livrer</span></a>
+            <a class="kpi" href="#/commandes?f=retard"><span class="ico tone-danger">${icon('triangle-alert')}</span><b>${late.length}</b><span>En retard</span></a>
+            <a class="kpi" href="#/clients"><span class="ico tone-brand">${icon('users')}</span><b>${clients.length}</b><span>Clients</span></a>
+          </div>
+        </div>
+
+        <div class="grid">
+          <section class="card">
+            <div class="card-head"><h2>Livraisons à venir</h2><a href="#/commandes">Tout voir ${icon('chevron-right')}</a></div>
+            ${groups.length ? groups.map(([l, cls, items]) => `
+              <div class="group-label ${cls}">${cls ? icon('triangle-alert') : ''}${l} · ${items.length}</div>
+              <div class="rows">${items.sort((a, b) => a.dateLivraison.localeCompare(b.dateLivraison)).slice(0, 5).map(orderRow).join('')}</div>`).join('')
+              : `<div class="empty sm">${icon('calendar-clock')}<p>Aucune livraison prévue cette semaine.</p></div>`}
+          </section>
+          <section class="card">
+            <div class="card-head"><h2>Derniers paiements</h2></div>
+            ${payments.length ? `<div class="rows">${payments.map(p => `
+              <a class="rowi" href="#/commandes/${p.c.id}">
+                <span class="thumb tone-good">${icon('banknote')}</span>
+                <span class="body"><span class="t">${esc(byId[p.c.clientId]?.nom || 'Client')}</span><span class="s">${esc(p.c.modele)} · ${relPast(p.date)}</span></span>
+                <span class="end"><span class="amt num">+${money(p.montant)}</span></span>
+              </a>`).join('')}</div>` : `<div class="empty sm"><p>Les paiements reçus apparaîtront ici.</p></div>`}
+          </section>
+        </div>
+      </div>
+    `;
+    bindChart($('.chart', view), months);
+  }
+
+  // ================= Clients =================
   async function listeClients() {
     const { clients, commandes } = await load();
     clients.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
     view.innerHTML = `
-      <div class="row between"><h1>Clients</h1><a class="btn" href="#/clients/nouveau">+ Nouveau</a></div>
-      <input id="q" class="search" type="search" placeholder="Rechercher un nom ou un téléphone…" autocomplete="off">
-      <ul class="list" id="liste"></ul>
+      <div class="page-head">
+        <div><div class="eyebrow">Carnet</div><h1>Clients</h1><p>${clients.length} client${clients.length > 1 ? 's' : ''} enregistré${clients.length > 1 ? 's' : ''}</p></div>
+        <div class="actions desk-only"><a class="btn" href="#/clients/nouveau">${icon('plus')}Nouveau client</a></div>
+      </div>
+      ${clients.length ? `
+        <div class="toolbar"><label class="search">${icon('search')}<input id="q" type="search" placeholder="Rechercher un nom ou un téléphone" autocomplete="off"></label></div>
+        <div class="client-grid" id="liste"></div>`
+        : empty('users', 'Votre carnet est vide', 'Ajoutez votre premier client avec ses mesures.', `<a class="btn" href="#/clients/nouveau">${icon('plus')}Ajouter un client</a>`)}
     `;
+    if (!clients.length) return;
     const render = q => {
       q = q.trim().toLowerCase();
-      const items = clients.filter(c => !q || c.nom.toLowerCase().includes(q) || (c.telephone || '').includes(q));
+      const items = clients.filter(c => !q || c.nom.toLowerCase().includes(q) || (c.telephone || '').replace(/\s/g, '').includes(q.replace(/\s/g, '')));
       $('#liste').innerHTML = items.length ? items.map(c => {
         const cmd = commandes.filter(x => x.clientId === c.id);
         const d = cmd.reduce((s, x) => s + reste(x), 0);
-        return `<li><a href="#/clients/${c.id}">
-          <div><b>${esc(c.nom)}</b><small>${esc(c.telephone || 'Pas de téléphone')}</small></div>
-          <div class="right"><small>${cmd.length} commande${cmd.length > 1 ? 's' : ''}</small>${d > 0 ? `<small class="late">Doit ${fcfa(d)}</small>` : ''}</div>
-        </a></li>`;
-      }).join('') : `<p class="empty">${clients.length ? 'Aucun résultat.' : 'Aucun client pour le moment.'}</p>`;
+        return `<a class="client-card" href="#/clients/${c.id}">
+          ${avatar(c)}
+          <span class="body"><span class="t">${esc(c.nom)}</span>
+            <span class="s"><span>${esc(c.telephone || 'Sans téléphone')}</span></span></span>
+          <span class="end" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+            ${d > 0 ? `<span class="pill due plain num">${money(d)}</span>` : ''}
+            <span class="muted" style="font-size:12.5px">${cmd.length} commande${cmd.length > 1 ? "s" : ""}</span>
+          </span>
+        </a>`;
+      }).join('') : `<div class="empty sm" style="grid-column:1/-1"><p>Aucun client ne correspond à « ${esc(q)} ».</p></div>`;
     };
     render('');
     $('#q').addEventListener('input', e => render(e.target.value));
@@ -128,26 +347,50 @@
     const commandes = (await DB.all('commandes')).filter(c => c.clientId === id)
       .sort((a, b) => (b.dateCommande || '').localeCompare(a.dateCommande || ''));
     const m = client.mesures || {};
-    const mesuresRemplies = MESURES.filter(([k]) => m[k]);
+    const filled = MESURES.filter(([k]) => m[k]);
     const dette = commandes.reduce((s, c) => s + reste(c), 0);
+    const total = commandes.reduce((s, c) => s + num(c.prix), 0);
+    const tel = (client.telephone || '').replace(/[^\d+]/g, '');
 
     view.innerHTML = `
-      <a class="back" href="#/clients">← Clients</a>
-      <div class="card">
-        <div class="row between"><h1>${esc(client.nom)}</h1><a class="btn small ghost" href="#/clients/${id}/modifier">Modifier</a></div>
-        ${client.telephone ? `<p>${esc(client.telephone)}</p>` : ''}
-        ${client.adresse ? `<p class="muted">${esc(client.adresse)}</p>` : ''}
-        <div class="row gap">${telLink(client.telephone)}</div>
-        ${dette > 0 ? `<p class="late"><b>Reste à payer : ${fcfa(dette)}</b></p>` : ''}
+      <a class="back" href="#/clients">${icon('chevron-left')}Clients</a>
+      <div class="grid detail">
+        <div class="grid">
+          <section class="card">
+            <div class="profile">
+              ${avatar(client, true)}
+              <div style="flex:1;min-width:0">
+                <h1>${esc(client.nom)}</h1>
+                ${client.telephone ? `<p>${icon('phone')}${esc(client.telephone)}</p>` : ''}
+                ${client.adresse ? `<p>${icon('map-pin')}${esc(client.adresse)}</p>` : ''}
+              </div>
+            </div>
+            <div class="quick">
+              ${tel ? `<a href="tel:${esc(tel)}">${icon('phone')}Appeler</a>
+              <a href="https://wa.me/${esc(tel.replace(/^\+/, ''))}" target="_blank" rel="noopener">${icon('message-circle')}WhatsApp</a>` : ''}
+              <a href="#/clients/${id}/modifier">${icon('pencil')}Modifier</a>
+            </div>
+            ${dette > 0 ? `<div class="debt-banner">${icon('wallet')}Reste à payer<b class="num">${fcfaTxt(dette)}</b></div>` : ''}
+          </section>
+          <section class="card">
+            <div class="card-head"><h2>Mesures</h2><a href="#/clients/${id}/modifier#mesures">${icon('ruler')} Modifier</a></div>
+            ${filled.length ? `<div class="measures">${filled.map(([k, l]) => `<div class="measure"><span>${l}</span><b class="num">${esc(m[k])}<small>cm</small></b></div>`).join('')}</div>`
+              : `<div class="empty sm"><p>Aucune mesure enregistrée.</p><a class="btn sm secondary" href="#/clients/${id}/modifier#mesures">${icon('ruler')}Prendre les mesures</a></div>`}
+            ${client.notes ? `<div class="note">${icon('sticky-note')}<span>${esc(client.notes)}</span></div>` : ''}
+          </section>
+        </div>
+        <section class="card">
+          <div class="card-head"><h2>Commandes <span class="muted" style="font:600 14px var(--font)">· ${commandes.length} · ${fcfaTxt(total)}</span></h2>
+            <a class="btn sm" style="color:var(--on-brand)" href="#/commandes/nouvelle?client=${id}">${icon('plus')}Commande</a></div>
+          ${commandes.length ? `<div class="rows">${commandes.map(c => `
+            <a class="rowi" href="#/commandes/${c.id}">
+              <span class="thumb tone-${c.statut === 'livre' ? 'good' : c.statut === 'pret' ? 'gold' : 'brand'}">${icon(STATUT[c.statut]?.icon || 'scissors')}</span>
+              <span class="body"><span class="t">${esc(c.modele)}</span><span class="s">Commandé le ${dateFr(c.dateCommande)} · ${fcfaTxt(c.prix)}</span></span>
+              <span class="end">${pill(c.statut)}${reste(c) > 0 ? `<span class="s late-txt num" style="color:var(--warn)">Reste ${money(reste(c))}</span>` : ''}</span>
+            </a>`).join('')}</div>`
+            : `<div class="empty sm"><p>Pas encore de commande pour ce client.</p></div>`}
+        </section>
       </div>
-      <h2>Mesures <small class="muted">(cm)</small></h2>
-      ${mesuresRemplies.length ? `<div class="mesures">${mesuresRemplies.map(([k, l]) => `<div><span>${l}</span><b>${esc(m[k])}</b></div>`).join('')}</div>` : `<p class="empty">Aucune mesure enregistrée.</p>`}
-      ${client.notes ? `<p class="note">${esc(client.notes)}</p>` : ''}
-      <div class="row between"><h2>Commandes</h2><a class="btn small" href="#/commandes/nouvelle?client=${id}">+ Commande</a></div>
-      ${commandes.length ? `<ul class="list">${commandes.map(c => `<li><a href="#/commandes/${c.id}">
-        <div><b>${esc(c.modele || 'Commande')}</b><small>${dateFr(c.dateCommande)} · ${fcfa(c.prix)}</small></div>
-        <div class="right">${statutBadge(c.statut)}${reste(c) > 0 ? `<small class="late">Reste ${fcfa(reste(c))}</small>` : ''}</div>
-      </a></li>`).join('')}</ul>` : `<p class="empty">Aucune commande.</p>`}
     `;
   }
 
@@ -156,82 +399,100 @@
     if (!client) return notFound();
     const m = client.mesures || {};
     view.innerHTML = `
-      <a class="back" href="${id ? '#/clients/' + id : '#/clients'}">← Retour</a>
-      <h1>${id ? 'Modifier le client' : 'Nouveau client'}</h1>
-      <form id="f" class="form">
-        <label>Nom complet *<input name="nom" required value="${esc(client.nom)}" autocomplete="off"></label>
-        <label>Téléphone<input name="telephone" type="tel" inputmode="tel" value="${esc(client.telephone)}" placeholder="+227 90 00 00 00"></label>
-        <label>Adresse / quartier<input name="adresse" value="${esc(client.adresse)}"></label>
-        <fieldset>
-          <legend>Mesures (cm)</legend>
-          <div class="grid2">
-            ${MESURES.map(([k, l]) => `<label>${l}<input name="m_${k}" inputmode="decimal" value="${esc(m[k] || '')}"></label>`).join('')}
+      <a class="back" href="${id ? '#/clients/' + id : '#/clients'}">${icon('chevron-left')}Retour</a>
+      <div class="page-head"><div><div class="eyebrow">${id ? 'Modifier le client' : 'Clients'}</div><h1>${id ? esc(client.nom) : 'Nouveau client'}</h1></div></div>
+      <form id="f" class="form" novalidate>
+        <section class="card">
+          <h2>${icon('user')}Coordonnées</h2>
+          <label class="field"><span>Nom complet <em>*</em></span><input name="nom" required value="${esc(client.nom)}" autocomplete="off" placeholder="Ex : Aïchatou Moussa"></label>
+          <div class="cols">
+            <label class="field"><span>Téléphone</span><input name="telephone" type="tel" inputmode="tel" value="${esc(client.telephone)}" placeholder="${esc(BRAND.phonePrefix)} 90 00 00 00"></label>
+            <label class="field"><span>Quartier / adresse</span><input name="adresse" value="${esc(client.adresse)}" placeholder="Ex : Plateau"></label>
           </div>
-        </fieldset>
-        <label>Notes<textarea name="notes" rows="3" placeholder="Préférences, remarques…">${esc(client.notes)}</textarea></label>
-        <div class="row gap">
-          <button class="btn" type="submit">Enregistrer</button>
-          ${id ? '<button class="btn danger ghost" type="button" id="suppr">Supprimer</button>' : ''}
+        </section>
+        <section class="card" id="mesures">
+          <h2>${icon('ruler')}Mesures</h2>
+          <p class="hint">En centimètres. Remplissez seulement celles dont vous avez besoin.</p>
+          <div class="cols three">
+            ${MESURES.map(([k, l]) => `<label class="field"><span>${l}</span><span class="unit" data-unit="cm"><input name="m_${k}" inputmode="decimal" value="${esc(m[k] || '')}"></span></label>`).join('')}
+          </div>
+        </section>
+        <section class="card">
+          <h2>${icon('sticky-note')}Notes</h2>
+          <label class="field"><span class="sr-only">Notes</span><textarea name="notes" placeholder="Préférences, style, remarques…">${esc(client.notes)}</textarea></label>
+        </section>
+        <div class="savebar">
+          ${id ? `<button class="btn danger" type="button" id="suppr" aria-label="Supprimer">${icon('trash-2')}</button>` : ''}
+          <a class="btn secondary" href="${id ? '#/clients/' + id : '#/clients'}">Annuler</a>
+          <button class="btn" type="submit">${icon('check')}Enregistrer</button>
         </div>
       </form>
     `;
     $('#f').addEventListener('submit', async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const nom = fd.get('nom').trim();
+      if (!nom) { e.target.nom.focus(); return toast('Le nom est obligatoire', 'triangle-alert'); }
       const mesures = {};
       MESURES.forEach(([k]) => { const v = fd.get('m_' + k).trim(); if (v) mesures[k] = v; });
       const obj = {
-        ...client,
-        id: id || DB.uid(),
-        nom: fd.get('nom').trim(),
-        telephone: fd.get('telephone').trim(),
-        adresse: fd.get('adresse').trim(),
-        notes: fd.get('notes').trim(),
-        mesures,
+        ...client, id: id || DB.uid(), nom,
+        telephone: fd.get('telephone').trim(), adresse: fd.get('adresse').trim(),
+        notes: fd.get('notes').trim(), mesures,
         createdAt: client.createdAt || new Date().toISOString(),
       };
       await DB.put('clients', obj);
-      toast('Client enregistré');
+      toast(id ? 'Client mis à jour' : 'Client ajouté');
       location.hash = '#/clients/' + obj.id;
     });
     if (id) $('#suppr').addEventListener('click', async () => {
       const cmds = (await DB.all('commandes')).filter(c => c.clientId === id);
-      const msg = cmds.length
-        ? `Supprimer ${client.nom} et ses ${cmds.length} commande(s) ? Cette action est définitive.`
-        : `Supprimer ${client.nom} ? Cette action est définitive.`;
-      if (!confirm(msg)) return;
+      const ok = await confirmBox(`Supprimer ${client.nom} ?`,
+        cmds.length ? `Ses ${cmds.length} commande(s) seront aussi supprimées. Cette action est définitive.` : 'Cette action est définitive.');
+      if (!ok) return;
       for (const c of cmds) await DB.del('commandes', c.id);
       await DB.del('clients', id);
-      toast('Client supprimé');
+      toast('Client supprimé', 'trash-2');
       location.hash = '#/clients';
     });
   }
 
+  // ================= Commandes =================
   async function listeCommandes(filtre = 'actives') {
     const { commandes, byId } = await load();
     const filtres = {
       actives: ['En cours', c => c.statut !== 'livre'],
       pret: ['Prêtes', c => c.statut === 'pret'],
+      retard: ['En retard', isLate],
       dettes: ['Impayées', c => reste(c) > 0],
       toutes: ['Toutes', () => true],
     };
-    const [, fn] = filtres[filtre] || filtres.actives;
-    const items = commandes.filter(fn).sort((a, b) =>
-      (a.dateLivraison || '9999').localeCompare(b.dateLivraison || '9999'));
-    const t = today();
+    const fn = (filtres[filtre] || filtres.actives)[1];
+    const items = commandes.filter(fn).sort((a, b) => (a.dateLivraison || '9999').localeCompare(b.dateLivraison || '9999'));
     view.innerHTML = `
-      <div class="row between"><h1>Commandes</h1><a class="btn" href="#/commandes/nouvelle">+ Nouvelle</a></div>
-      <div class="chips">${Object.entries(filtres).map(([k, [l]]) =>
-        `<a class="chip ${k === filtre ? 'on' : ''}" href="#/commandes?f=${k}">${l}</a>`).join('')}</div>
-      ${items.length ? `<ul class="list">${items.map(c => {
-        const cl = byId[c.clientId];
-        const late = c.statut !== 'livre' && c.dateLivraison && c.dateLivraison < t;
-        return `<li><a href="#/commandes/${c.id}">
-          <div><b>${esc(c.modele || 'Commande')}</b><small>${esc(cl ? cl.nom : 'Client supprimé')}</small>
-            <small class="${late ? 'late' : ''}">Livraison : ${dateFr(c.dateLivraison)}</small></div>
-          <div class="right">${statutBadge(c.statut)}<small>${fcfa(c.prix)}</small>${reste(c) > 0 ? `<small class="late">Reste ${fcfa(reste(c))}</small>` : '<small class="ok">Soldé</small>'}</div>
-        </a></li>`;
-      }).join('')}</ul>` : `<p class="empty">Aucune commande ici.</p>`}
+      <div class="page-head">
+        <div><div class="eyebrow">Atelier</div><h1>Commandes</h1></div>
+        <div class="actions desk-only"><a class="btn" href="#/commandes/nouvelle">${icon('plus')}Nouvelle commande</a></div>
+      </div>
+      <div class="toolbar"><div class="seg">${Object.entries(filtres).map(([k, [l, f]]) =>
+        `<a class="${k === filtre ? 'on' : ''}" href="#/commandes?f=${k}">${l}<span class="c">${commandes.filter(f).length}</span></a>`).join('')}</div></div>
+      ${items.length ? `<div class="order-list">${items.map(c => {
+        const cl = byId[c.clientId], r = reste(c), late = isLate(c);
+        return `<a class="order-card" href="#/commandes/${c.id}">
+          <div class="top">${avatar(cl)}
+            <span class="body"><span class="t">${esc(c.modele)}</span><span class="s">${esc(cl?.nom || 'Client supprimé')}</span></span>
+            ${pill(c.statut)}</div>
+          <div class="meta">
+            <span class="${late ? 'late' : ''}">${icon(late ? 'triangle-alert' : 'calendar')}${relDay(c.dateLivraison)}</span>
+            <span class="num"><b>${money(c.prix)}</b>&nbsp;FCFA</span>
+          </div>
+          <div><div class="progress ${r === 0 ? 'done' : ''}"><i style="width:${pct(c)}%"></i></div>
+            <div class="progress-row"><span>Payé ${money(paye(c))}</span><span style="${r ? 'color:var(--warn)' : 'color:var(--good)'}">${r ? 'Reste ' + money(r) : 'Soldé'}</span></div></div>
+        </a>`;
+      }).join('')}</div>`
+        : commandes.length ? empty('sparkles', 'Rien ici', 'Aucune commande dans cette catégorie.')
+          : empty('scissors', 'Aucune commande', 'Enregistrez votre première commande pour suivre la confection et les paiements.',
+            `<a class="btn" href="#/commandes/nouvelle">${icon('plus')}Nouvelle commande</a>`)}
     `;
   }
 
@@ -239,63 +500,75 @@
     const c = await DB.get('commandes', id);
     if (!c) return notFound();
     const cl = await DB.get('clients', c.clientId);
-    const r = reste(c);
+    const r = reste(c), late = isLate(c);
+    const si = STATUTS.findIndex(([k]) => k === c.statut);
+
     view.innerHTML = `
-      <a class="back" href="#/commandes">← Commandes</a>
-      <div class="card">
-        <div class="row between"><h1>${esc(c.modele || 'Commande')}</h1><a class="btn small ghost" href="#/commandes/${id}/modifier">Modifier</a></div>
-        <p>${cl ? `<a href="#/clients/${cl.id}">👤 ${esc(cl.nom)}</a>` : 'Client supprimé'}</p>
-        ${c.tissu ? `<p class="muted">Tissu : ${esc(c.tissu)}</p>` : ''}
-        <p class="muted">Commandé le ${dateFr(c.dateCommande)} · Livraison ${dateFr(c.dateLivraison)}</p>
-        <div class="statuts">${Object.entries(STATUTS).map(([k, s]) =>
-          `<button class="chip ${c.statut === k ? 'on ' + s.cls : ''}" data-statut="${k}">${s.label}</button>`).join('')}</div>
+      <a class="back" href="#/commandes">${icon('chevron-left')}Commandes</a>
+      <div class="grid detail">
+        <section class="card">
+          <div class="order-hero">
+            <span class="thumb tone-brand" style="width:54px;height:54px;border-radius:18px">${icon('shirt')}</span>
+            <div style="flex:1;min-width:0">
+              <h1>${esc(c.modele)}</h1>
+              ${cl ? `<a class="client-link" href="#/clients/${cl.id}">${avatar(cl)}<span>${esc(cl.nom)}</span></a>` : '<p class="muted">Client supprimé</p>'}
+            </div>
+            <a class="icon-btn" href="#/commandes/${id}/modifier" aria-label="Modifier">${icon('pencil')}</a>
+          </div>
+          <div class="stepper" role="group" aria-label="Statut">
+            ${STATUTS.map(([k, l, ic], i) => `<button class="step ${i <= si ? 'done' : ''} ${i === si ? 'cur' : ''}" data-statut="${k}" aria-pressed="${i === si}">
+              <span class="dot">${icon(i <= si ? 'check' : ic)}</span>${l}</button>`).join('')}
+          </div>
+          <div class="facts">
+            <div class="fact"><span>${icon('calendar')}Commandé le</span><b>${dateFr(c.dateCommande, { day: 'numeric', month: 'long', year: 'numeric' })}</b></div>
+            <div class="fact"><span>${icon('calendar-clock')}Livraison</span><b class="${late ? 'late-txt' : ''}">${c.dateLivraison ? dateFr(c.dateLivraison, { day: 'numeric', month: 'long' }) : '—'}${late ? ' · en retard' : ''}</b></div>
+            ${c.tissu ? `<div class="fact" style="grid-column:1/-1"><span>${icon('shirt')}Tissu</span><b>${esc(c.tissu)}</b></div>` : ''}
+          </div>
+          ${c.notes ? `<div class="note">${icon('sticky-note')}<span>${esc(c.notes)}</span></div>` : ''}
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Paiements</h2>${r > 0 ? `<button class="btn sm" id="payBtn">${icon('hand-coins')}Encaisser</button>` : '<span class="pill paid">Soldé</span>'}</div>
+          <div class="pay-summary">
+            <div><span>Prix</span><b class="num">${money(c.prix)}</b></div>
+            <div class="${r === 0 ? 'ok' : ''}"><span>Payé</span><b class="num">${money(paye(c))}</b></div>
+            <div class="${r > 0 ? 'due' : 'ok'}"><span>Reste</span><b class="num">${money(r)}</b></div>
+          </div>
+          <div style="margin:14px 0 6px"><div class="progress ${r === 0 ? 'done' : ''}"><i style="width:${pct(c)}%"></i></div>
+            <div class="progress-row"><span>${pct(c)} % payé</span><span>FCFA</span></div></div>
+          ${(c.paiements || []).length ? `<div class="rows">${c.paiements.map((p, i) => `
+            <div class="rowi">
+              <span class="thumb tone-good">${icon('banknote')}</span>
+              <span class="body"><span class="t num">${fcfaTxt(p.montant)}</span><span class="s">${dateFr(p.date, { day: 'numeric', month: 'long', year: 'numeric' })}${i === 0 ? ' · avance' : ''}</span></span>
+              <button class="icon-btn" style="width:36px;height:36px;box-shadow:none" data-delpay="${i}" aria-label="Supprimer ce paiement">${icon('x')}</button>
+            </div>`).join('')}</div>` : `<div class="empty sm"><p>Aucun paiement reçu.</p></div>`}
+        </section>
       </div>
-      <div class="stats three">
-        <div class="stat"><b>${fcfa(c.prix)}</b><span>Prix</span></div>
-        <div class="stat"><b>${fcfa(paye(c))}</b><span>Payé</span></div>
-        <div class="stat ${r > 0 ? 'warn' : 'good'}"><b>${fcfa(r)}</b><span>Reste</span></div>
-      </div>
-      <h2>Paiements</h2>
-      ${(c.paiements || []).length ? `<ul class="list compact">${c.paiements.map((p, i) => `<li><div>
-        <div><b>${fcfa(p.montant)}</b><small>${dateFr(p.date)}${i === 0 ? ' · avance' : ''}</small></div>
-        <button class="btn small ghost danger" data-delpay="${i}" aria-label="Supprimer ce paiement">✕</button>
-      </div></li>`).join('')}</ul>` : `<p class="empty">Aucun paiement.</p>`}
-      ${r > 0 ? `<form id="pay" class="row gap inline">
-        <input name="montant" inputmode="numeric" placeholder="Montant reçu" required>
-        <button class="btn" type="submit">+ Encaisser</button>
-        <button class="btn ghost" type="button" id="solde">Tout payé (${fcfa(r)})</button>
-      </form>` : ''}
-      ${c.notes ? `<h2>Notes</h2><p class="note">${esc(c.notes)}</p>` : ''}
     `;
-    const save = async msg => { await DB.put('commandes', c); toast(msg); ficheCommande(id); };
-    view.querySelectorAll('[data-statut]').forEach(b => b.addEventListener('click', () => {
-      c.statut = b.dataset.statut; save('Statut : ' + STATUTS[c.statut].label);
+    const refresh = () => ficheCommande(id);
+    $$('[data-statut]').forEach(b => b.addEventListener('click', async () => {
+      if (c.statut === b.dataset.statut) return;
+      c.statut = b.dataset.statut;
+      await DB.put('commandes', c);
+      toast('Statut : ' + STATUT[c.statut].label);
+      refresh();
     }));
-    view.querySelectorAll('[data-delpay]').forEach(b => b.addEventListener('click', () => {
-      if (!confirm('Supprimer ce paiement ?')) return;
-      c.paiements.splice(+b.dataset.delpay, 1); save('Paiement supprimé');
+    $$('[data-delpay]').forEach(b => b.addEventListener('click', async () => {
+      const p = c.paiements[+b.dataset.delpay];
+      if (!await confirmBox('Supprimer ce paiement ?', `${fcfaTxt(p.montant)} du ${dateFr(p.date)}.`)) return;
+      c.paiements.splice(+b.dataset.delpay, 1);
+      await DB.put('commandes', c);
+      toast('Paiement supprimé', 'trash-2');
+      refresh();
     }));
-    const pay = $('#pay');
-    if (pay) {
-      pay.addEventListener('submit', e => {
-        e.preventDefault();
-        const m = num(new FormData(pay).get('montant'));
-        if (m <= 0) return toast('Montant invalide');
-        (c.paiements ||= []).push({ montant: m, date: today() });
-        save('Paiement enregistré');
-      });
-      $('#solde').addEventListener('click', () => {
-        (c.paiements ||= []).push({ montant: r, date: today() });
-        save('Commande soldée');
-      });
-    }
+    $('#payBtn')?.addEventListener('click', () => paySheet(c, refresh));
   }
 
   async function formCommande(id, params) {
     const clients = (await DB.all('clients')).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
     if (!clients.length) {
-      view.innerHTML = `<h1>Nouvelle commande</h1><p class="empty">Ajoutez d'abord un client.</p>
-        <a class="btn" href="#/clients/nouveau">+ Nouveau client</a>`;
+      view.innerHTML = `<div class="page-head"><div><h1>Nouvelle commande</h1></div></div>
+        ${empty('user', "Ajoutez d'abord un client", 'Chaque commande est liée à un client.', `<a class="btn" href="#/clients/nouveau">${icon('plus')}Nouveau client</a>`)}`;
       return;
     }
     const c = id ? await DB.get('commandes', id) : {
@@ -304,88 +577,137 @@
     };
     if (!c) return notFound();
     view.innerHTML = `
-      <a class="back" href="${id ? '#/commandes/' + id : '#/commandes'}">← Retour</a>
-      <h1>${id ? 'Modifier la commande' : 'Nouvelle commande'}</h1>
-      <form id="f" class="form">
-        <label>Client *<select name="clientId" required>
-          <option value="">— Choisir —</option>
-          ${clients.map(x => `<option value="${x.id}" ${x.id === c.clientId ? 'selected' : ''}>${esc(x.nom)}${x.telephone ? ' · ' + esc(x.telephone) : ''}</option>`).join('')}
-        </select></label>
-        <label>Modèle *<input name="modele" required value="${esc(c.modele)}" placeholder="Ex : Grand boubou, robe pagne…"></label>
-        <label>Tissu<input name="tissu" value="${esc(c.tissu)}" placeholder="Ex : Bazin riche apporté par le client"></label>
-        <div class="grid2">
-          <label>Prix (FCFA) *<input name="prix" required inputmode="numeric" value="${esc(c.prix)}"></label>
-          ${id ? '' : '<label>Avance payée (FCFA)<input name="avance" inputmode="numeric" placeholder="0"></label>'}
-          <label>Date de commande<input name="dateCommande" type="date" value="${esc(c.dateCommande)}"></label>
-          <label>Date de livraison<input name="dateLivraison" type="date" value="${esc(c.dateLivraison)}"></label>
-        </div>
-        <label>Notes<textarea name="notes" rows="3" placeholder="Détails du modèle, broderie…">${esc(c.notes)}</textarea></label>
-        <div class="row gap">
-          <button class="btn" type="submit">Enregistrer</button>
-          ${id ? '<button class="btn danger ghost" type="button" id="suppr">Supprimer</button>' : ''}
+      <a class="back" href="${id ? '#/commandes/' + id : '#/commandes'}">${icon('chevron-left')}Retour</a>
+      <div class="page-head"><div><div class="eyebrow">${id ? 'Modifier la commande' : 'Commandes'}</div><h1>${id ? esc(c.modele) : 'Nouvelle commande'}</h1></div></div>
+      <form id="f" class="form" novalidate>
+        <section class="card">
+          <h2>${icon('user')}Client</h2>
+          <label class="field"><span>Client <em>*</em></span><select name="clientId">
+            <option value="">Choisir un client…</option>
+            ${clients.map(x => `<option value="${x.id}" ${x.id === c.clientId ? 'selected' : ''}>${esc(x.nom)}${x.telephone ? ' · ' + esc(x.telephone) : ''}</option>`).join('')}
+          </select></label>
+          <a href="#/clients/nouveau" class="hint" style="color:var(--brand);font-weight:700">+ Nouveau client</a>
+        </section>
+        <section class="card">
+          <h2>${icon('shirt')}Modèle</h2>
+          <label class="field"><span>Modèle <em>*</em></span><input name="modele" value="${esc(c.modele)}" placeholder="Ex : Grand boubou brodé"></label>
+          <label class="field"><span>Tissu</span><input name="tissu" value="${esc(c.tissu)}" placeholder="Ex : Bazin riche apporté par le client"></label>
+          <label class="field"><span>Détails</span><textarea name="notes" placeholder="Broderie, coupe, finitions…">${esc(c.notes)}</textarea></label>
+        </section>
+        <section class="card">
+          <h2>${icon('wallet')}Prix et dates</h2>
+          <div class="cols">
+            <label class="field"><span>Prix <em>*</em></span><span class="unit" data-unit="FCFA"><input name="prix" inputmode="numeric" value="${c.prix ? money(c.prix) : ''}" data-money></span></label>
+            ${id ? '' : `<label class="field"><span>Avance reçue</span><span class="unit" data-unit="FCFA"><input name="avance" inputmode="numeric" placeholder="0" data-money></span></label>`}
+            <label class="field"><span>Date de commande</span><input name="dateCommande" type="date" value="${esc(c.dateCommande)}"></label>
+            <label class="field"><span>Date de livraison</span><input name="dateLivraison" type="date" value="${esc(c.dateLivraison)}"></label>
+          </div>
+        </section>
+        <div class="savebar">
+          ${id ? `<button class="btn danger" type="button" id="suppr" aria-label="Supprimer">${icon('trash-2')}</button>` : ''}
+          <a class="btn secondary" href="${id ? '#/commandes/' + id : '#/commandes'}">Annuler</a>
+          <button class="btn" type="submit">${icon('check')}Enregistrer</button>
         </div>
       </form>
     `;
+    $$('[data-money]').forEach(inp => inp.addEventListener('input', () => {
+      const v = num(inp.value); inp.value = v ? money(v) : '';
+    }));
     $('#f').addEventListener('submit', async e => {
       e.preventDefault();
-      const fd = new FormData(e.target);
+      const f = e.target, fd = new FormData(f);
+      if (!fd.get('clientId')) { f.clientId.focus(); return toast('Choisissez un client', 'triangle-alert'); }
+      if (!fd.get('modele').trim()) { f.modele.focus(); return toast('Indiquez le modèle', 'triangle-alert'); }
+      if (num(fd.get('prix')) <= 0) { f.prix.focus(); return toast('Indiquez le prix', 'triangle-alert'); }
       const obj = {
-        ...c,
-        id: id || DB.uid(),
-        clientId: fd.get('clientId'),
-        modele: fd.get('modele').trim(),
-        tissu: fd.get('tissu').trim(),
-        prix: num(fd.get('prix')),
-        dateCommande: fd.get('dateCommande') || today(),
-        dateLivraison: fd.get('dateLivraison'),
-        notes: fd.get('notes').trim(),
+        ...c, id: id || DB.uid(),
+        clientId: fd.get('clientId'), modele: fd.get('modele').trim(), tissu: fd.get('tissu').trim(),
+        prix: num(fd.get('prix')), dateCommande: fd.get('dateCommande') || today(),
+        dateLivraison: fd.get('dateLivraison'), notes: fd.get('notes').trim(),
         createdAt: c.createdAt || new Date().toISOString(),
       };
       if (!id) {
-        const av = num(fd.get('avance'));
+        const av = Math.min(num(fd.get('avance')), obj.prix);
         obj.paiements = av > 0 ? [{ montant: av, date: obj.dateCommande }] : [];
       }
       await DB.put('commandes', obj);
-      toast('Commande enregistrée');
+      toast(id ? 'Commande mise à jour' : 'Commande enregistrée');
       location.hash = '#/commandes/' + obj.id;
     });
     if (id) $('#suppr').addEventListener('click', async () => {
-      if (!confirm('Supprimer cette commande ? Cette action est définitive.')) return;
+      if (!await confirmBox('Supprimer cette commande ?', 'Ses paiements seront aussi supprimés. Cette action est définitive.')) return;
       await DB.del('commandes', id);
-      toast('Commande supprimée');
+      toast('Commande supprimée', 'trash-2');
       location.hash = '#/commandes';
     });
   }
 
+  // ================= Réglages =================
+  const lastBackup = () => { try { return localStorage.getItem('lastBackup'); } catch { return null; } };
+
+  async function exportData() {
+    const data = { app: 'al-abrare-shop', version: 1, date: new Date().toISOString() };
+    for (const s of DB.STORES) data[s] = await DB.all(s);
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `al-abrare-sauvegarde-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    try { localStorage.setItem('lastBackup', today()); } catch {}
+    renderSideBackup();
+    toast('Sauvegarde téléchargée', 'download');
+  }
+
+  function renderSideBackup() {
+    const lb = lastBackup();
+    $('#sideBackup').innerHTML = `<b>${icon('shield-check', '')} Sauvegarde</b>
+      <p>${lb ? 'Dernière : ' + dateFr(lb, { day: 'numeric', month: 'long' }) : 'Aucune sauvegarde pour le moment'}</p>
+      <button class="btn sm" id="sideExp">${icon('download')}Sauvegarder</button>`;
+    $('#sideExp').addEventListener('click', exportData);
+    $('#sideBackup .i').style.cssText = 'width:16px;height:16px;vertical-align:-3px;color:var(--gold)';
+  }
+
   async function reglages() {
+    const theme = document.documentElement.dataset.theme || 'auto';
+    const lb = lastBackup();
     view.innerHTML = `
-      <h1>Réglages</h1>
-      <div class="card">
-        <h2>Sauvegarde</h2>
-        <p class="muted">Vos données sont enregistrées uniquement sur cet appareil. Faites une sauvegarde régulièrement et gardez le fichier en lieu sûr (WhatsApp, Google Drive, clé USB).</p>
-        <div class="row gap">
-          <button class="btn" id="exp">⬇️ Sauvegarder</button>
-          <label class="btn ghost">⬆️ Restaurer<input type="file" id="imp" accept="application/json,.json" hidden></label>
-        </div>
+      <div class="page-head"><div><div class="eyebrow">Application</div><h1>Réglages</h1></div></div>
+      <div class="grid two">
+        <section class="card">
+          <div class="card-head"><h2>Sauvegarde des données</h2></div>
+          <p class="muted" style="margin:0 0 16px">Vos données sont enregistrées uniquement sur cet appareil. Sauvegardez régulièrement et gardez le fichier en lieu sûr (WhatsApp, Google Drive, clé USB).</p>
+          <div class="settings-row"><span class="thumb tone-good">${icon('download')}</span>
+            <span class="body"><b>Sauvegarder</b><span>${lb ? 'Dernière sauvegarde : ' + dateFr(lb, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Jamais sauvegardé'}</span></span>
+            <button class="btn sm" id="exp">Télécharger</button></div>
+          <div class="settings-row"><span class="thumb tone-info">${icon('upload')}</span>
+            <span class="body"><b>Restaurer</b><span>Remplace les données par celles d'un fichier</span></span>
+            <label class="btn sm secondary">Choisir<input type="file" id="imp" accept="application/json,.json" hidden></label></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>Affichage</h2></div>
+          <div class="settings-row"><span class="thumb tone-brand">${icon('sun')}</span>
+            <span class="body"><b>Thème</b><span>Clair, sombre ou automatique</span></span>
+            <div class="theme-switch">
+              <button data-theme="light" class="${theme === 'light' ? 'on' : ''}" aria-label="Clair">${icon('sun')}</button>
+              <button data-theme="auto" class="${theme === 'auto' ? 'on' : ''}" aria-label="Automatique">${icon('smartphone')}</button>
+              <button data-theme="dark" class="${theme === 'dark' ? 'on' : ''}" aria-label="Sombre">${icon('moon')}</button>
+            </div></div>
+          <div class="settings-row"><span class="thumb tone-gold">${icon('smartphone')}</span>
+            <span class="body"><b>Installer l'application</b><span>Android, PC : menu ⋮ puis « Installer ». iPhone : Partager puis « Sur l'écran d'accueil ».</span></span>
+            <button class="btn sm secondary" id="inst" ${deferredInstall ? '' : 'hidden'}>Installer</button></div>
+        </section>
       </div>
-      <div class="card">
-        <h2>Installer l'application</h2>
-        <p class="muted"><b>Android / PC (Chrome, Edge) :</b> bouton « Installer » en haut, ou menu ⋮ puis « Installer l'application ».<br>
-        <b>iPhone (Safari) :</b> bouton Partager puis « Sur l'écran d'accueil ».</p>
-      </div>
-      <p class="muted small">Al Abrare Shop · version 0.1</p>
+      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.2</p>
     `;
-    $('#exp').addEventListener('click', async () => {
-      const data = { app: 'al-abrare-shop', version: 1, date: new Date().toISOString() };
-      for (const s of DB.STORES) data[s] = await DB.all(s);
-      const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `al-abrare-sauvegarde-${today()}.json`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      toast('Sauvegarde créée');
-    });
+    $('#exp').addEventListener('click', async () => { await exportData(); reglages(); });
+    $$('[data-theme]', view).forEach(b => b.addEventListener('click', () => {
+      const t = b.dataset.theme;
+      if (t === 'auto') { delete document.documentElement.dataset.theme; try { localStorage.removeItem('theme'); } catch {} }
+      else { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} }
+      reglages();
+    }));
+    $('#inst')?.addEventListener('click', promptInstall);
     $('#imp').addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -393,68 +715,76 @@
         const data = JSON.parse(await file.text());
         if (data.app !== 'al-abrare-shop') throw new Error('format');
         const n = (data.clients || []).length, k = (data.commandes || []).length;
-        if (!confirm(`Restaurer ${n} client(s) et ${k} commande(s) ? Les données actuelles seront remplacées.`)) return;
-        for (const s of DB.STORES) {
-          await DB.clear(s);
-          for (const o of data[s] || []) await DB.put(s, o);
-        }
+        if (!await confirmBox('Restaurer cette sauvegarde ?', `${n} client(s) et ${k} commande(s). Les données actuelles seront remplacées.`, 'Restaurer')) return;
+        for (const s of DB.STORES) { await DB.clear(s); for (const o of data[s] || []) await DB.put(s, o); }
         toast('Données restaurées');
         location.hash = '#/';
-      } catch {
-        toast('Fichier de sauvegarde invalide');
-      } finally {
-        e.target.value = '';
-      }
+      } catch { toast('Fichier de sauvegarde invalide', 'triangle-alert'); }
+      finally { e.target.value = ''; }
     });
   }
 
   function notFound() {
-    view.innerHTML = `<p class="empty">Élément introuvable.</p><a class="btn" href="#/">Retour à l'accueil</a>`;
+    view.innerHTML = empty('search', 'Introuvable', "Cet élément n'existe plus.", `<a class="btn" href="#/">Retour à l'accueil</a>`);
   }
 
-  // ---------- Navigation ----------
+  // ================= Navigation =================
   async function route() {
     const [path, qs] = location.hash.slice(1).split('?');
     const params = new URLSearchParams(qs || '');
     const parts = (path || '/').split('/').filter(Boolean);
+    $$('.overlay').forEach(o => o.remove());
+    document.body.style.overflow = '';
     const tab = { clients: 'clients', commandes: 'commandes', reglages: 'reglages' }[parts[0]] || 'accueil';
-    document.querySelectorAll('.tabbar a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+    $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+    document.body.classList.toggle('is-form', /^(nouveau|nouvelle)$/.test(parts[1] || '') || (parts[2] || '').startsWith('modifier'));
     try {
       if (parts[0] === 'clients') {
         if (!parts[1]) await listeClients();
         else if (parts[1] === 'nouveau') await formClient();
-        else if (parts[2] === 'modifier') await formClient(parts[1]);
+        else if (parts[2]?.startsWith('modifier')) await formClient(parts[1]);
         else await ficheClient(parts[1]);
       } else if (parts[0] === 'commandes') {
         if (!parts[1]) await listeCommandes(params.get('f') || 'actives');
         else if (parts[1] === 'nouvelle') await formCommande(null, params);
         else if (parts[2] === 'modifier') await formCommande(parts[1], params);
         else await ficheCommande(parts[1]);
-      } else if (parts[0] === 'reglages') {
-        await reglages();
-      } else {
-        await accueil();
-      }
+      } else if (parts[0] === 'reglages') await reglages();
+      else await accueil();
     } catch (err) {
       console.error(err);
-      view.innerHTML = `<p class="empty">Une erreur est survenue : ${esc(err.message)}</p>`;
+      view.innerHTML = empty('triangle-alert', 'Une erreur est survenue', esc(err.message));
     }
-    window.scrollTo(0, 0);
+    view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter');
+    if (location.hash.includes('#mesures')) $('#mesures')?.scrollIntoView({ behavior: 'smooth' });
+    else window.scrollTo(0, 0);
   }
-  window.addEventListener('hashchange', route);
-  route();
 
-  // ---------- Installation (PWA) ----------
-  let deferred;
-  window.addEventListener('beforeinstallprompt', e => {
-    e.preventDefault(); deferred = e; $('#installBtn').hidden = false;
-  });
-  $('#installBtn').addEventListener('click', async () => {
-    if (!deferred) return;
-    deferred.prompt(); await deferred.userChoice; deferred = null; $('#installBtn').hidden = true;
-  });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  // ================= Démarrage =================
+  function boot() {
+    const mark = BRAND.logo
+      ? `<span class="brand-mark has-logo"><img src="${esc(BRAND.logo)}" alt=""></span>`
+      : `<span class="brand-mark">${esc(BRAND.monogram)}</span>`;
+    $$('[data-brand]').forEach(el => {
+      el.innerHTML = `${mark}<span class="brand-name"><b>${esc(BRAND.name)}</b><small>${esc(BRAND.tagline)}</small></span>`;
+    });
+    $$('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
+    $('#fab').addEventListener('click', quickAdd);
+    const bar = $('#appbar');
+    addEventListener('scroll', () => bar.classList.toggle('scrolled', scrollY > 4), { passive: true });
+    renderSideBackup();
+    addEventListener('hashchange', route);
+    route();
   }
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  let deferredInstall = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+  async function promptInstall() {
+    if (!deferredInstall) return;
+    deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null;
+  }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+
+  boot();
 })();

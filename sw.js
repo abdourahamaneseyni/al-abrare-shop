@@ -1,7 +1,8 @@
 // Permet à l'application de fonctionner sans internet.
-const CACHE = 'al-abrare-v1';
+const CACHE = 'al-abrare-v2';
 const FILES = [
-  './', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'manifest.webmanifest',
+  './', 'index.html', 'css/style.css', 'js/config.js', 'js/icons.js', 'js/db.js', 'js/app.js',
+  'manifest.webmanifest', 'fonts/manrope.woff2', 'fonts/fraunces.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 
@@ -15,7 +16,7 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Réseau d'abord (pour avoir les mises à jour), puis le cache si hors ligne.
+// Réseau d'abord (pour recevoir les mises à jour), puis le cache hors ligne.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
