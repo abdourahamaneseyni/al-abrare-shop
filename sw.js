@@ -1,5 +1,5 @@
 // Permet à l'application de fonctionner sans internet.
-const CACHE = 'al-abrare-v2';
+const CACHE = 'al-abrare-v3';
 const FILES = [
   './', 'index.html', 'css/style.css', 'js/config.js', 'js/icons.js', 'js/db.js', 'js/app.js',
   'manifest.webmanifest', 'fonts/manrope.woff2', 'fonts/fraunces.woff2',

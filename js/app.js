@@ -3,13 +3,34 @@
   'use strict';
 
   // ================= Données fixes =================
+  // Mesures : [clé, libellé, pour qui] — 'F' femme, 'H' homme, '' les deux
   const MESURES = [
-    ['cou', 'Tour de cou'], ['epaules', 'Épaules'], ['poitrine', 'Poitrine'],
-    ['taille', 'Taille'], ['hanches', 'Hanches'], ['longueurManche', 'Longueur manche'],
-    ['tourBras', 'Tour de bras'], ['poignet', 'Poignet'], ['longueurHaut', 'Longueur haut'],
-    ['longueurRobe', 'Longueur robe / boubou'], ['tourCuisse', 'Tour de cuisse'],
-    ['longueurPantalon', 'Longueur pantalon'], ['basPantalon', 'Bas du pantalon'],
+    ['cou', 'Tour de cou', ''],
+    ['epaules', 'Carrure épaules', ''],
+    ['poitrine', 'Tour de poitrine', ''],
+    ['sousPoitrine', 'Sous-poitrine', 'F'],
+    ['hauteurPoitrine', 'Hauteur de poitrine', 'F'],
+    ['ecartPoitrine', 'Écart de poitrine', 'F'],
+    ['taille', 'Tour de taille', ''],
+    ['ventre', 'Tour de ventre', 'H'],
+    ['hanches', 'Tour de hanches', ''],
+    ['longueurManche', 'Longueur manche', ''],
+    ['tourBras', 'Tour de bras', ''],
+    ['poignet', 'Tour de poignet', ''],
+    ['longueurHaut', 'Longueur haut / chemise', ''],
+    ['longueurRobe', 'Longueur robe', 'F'],
+    ['longueurJupe', 'Longueur jupe / pagne', 'F'],
+    ['longueurBoubou', 'Longueur boubou', ''],
+    ['tourCuisse', 'Tour de cuisse', ''],
+    ['longueurPantalon', 'Longueur pantalon', ''],
+    ['basPantalon', 'Bas du pantalon', 'H'],
   ];
+  const SEXES = { F: 'Femme', H: 'Homme' };
+  const MODELES = {
+    F: ['Robe', 'Robe pagne', 'Ensemble pagne', 'Jupe et haut', 'Grand boubou femme', 'Kaftan femme', 'Robe de soirée', 'Tenue de mariage', 'Camisole'],
+    H: ['Grand boubou', 'Boubou trois pièces', 'Kaftan', 'Ensemble chemise et pantalon', 'Tenue traditionnelle', 'Chemise', 'Pantalon', 'Costume', 'Tenue de mariage'],
+  };
+  const mesuresPour = sexe => MESURES.filter(([, , g]) => !g || !sexe || g === sexe);
   const STATUTS = [
     ['en_cours', 'En cours', 'scissors'],
     ['pret', 'Prêt', 'package'],
@@ -315,21 +336,29 @@
         <div class="actions desk-only"><a class="btn" href="#/clients/nouveau">${icon('plus')}Nouveau client</a></div>
       </div>
       ${clients.length ? `
-        <div class="toolbar"><label class="search">${icon('search')}<input id="q" type="search" placeholder="Rechercher un nom ou un téléphone" autocomplete="off"></label></div>
+        <div class="toolbar">
+          <label class="search">${icon('search')}<input id="q" type="search" placeholder="Rechercher un nom ou un téléphone" autocomplete="off"></label>
+          <div class="seg" id="sx">
+            <a href="#" data-sx="" class="on">Tous<span class="c">${clients.length}</span></a>
+            <a href="#" data-sx="F">Femmes<span class="c">${clients.filter(c => c.sexe === 'F').length}</span></a>
+            <a href="#" data-sx="H">Hommes<span class="c">${clients.filter(c => c.sexe === 'H').length}</span></a>
+          </div>
+        </div>
         <div class="client-grid" id="liste"></div>`
         : empty('users', 'Votre carnet est vide', 'Ajoutez votre premier client avec ses mesures.', `<a class="btn" href="#/clients/nouveau">${icon('plus')}Ajouter un client</a>`)}
     `;
     if (!clients.length) return;
+    let sx = '';
     const render = q => {
       q = q.trim().toLowerCase();
-      const items = clients.filter(c => !q || c.nom.toLowerCase().includes(q) || (c.telephone || '').replace(/\s/g, '').includes(q.replace(/\s/g, '')));
+      const items = clients.filter(c => (!sx || c.sexe === sx) && (!q || c.nom.toLowerCase().includes(q) || (c.telephone || '').replace(/\s/g, '').includes(q.replace(/\s/g, ''))));
       $('#liste').innerHTML = items.length ? items.map(c => {
         const cmd = commandes.filter(x => x.clientId === c.id);
         const d = cmd.reduce((s, x) => s + reste(x), 0);
         return `<a class="client-card" href="#/clients/${c.id}">
           ${avatar(c)}
           <span class="body"><span class="t">${esc(c.nom)}</span>
-            <span class="s"><span>${esc(c.telephone || 'Sans téléphone')}</span></span></span>
+            <span class="s">${c.sexe ? `<span class="sx sx-${c.sexe}">${SEXES[c.sexe]}</span>` : ''}<span>${esc(c.telephone || 'Sans téléphone')}</span></span></span>
           <span class="end" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
             ${d > 0 ? `<span class="pill due plain num">${money(d)}</span>` : ''}
             <span class="muted" style="font-size:12.5px">${cmd.length} commande${cmd.length > 1 ? "s" : ""}</span>
@@ -339,6 +368,12 @@
     };
     render('');
     $('#q').addEventListener('input', e => render(e.target.value));
+    $$('#sx a').forEach(a => a.addEventListener('click', e => {
+      e.preventDefault();
+      sx = a.dataset.sx;
+      $$('#sx a').forEach(x => x.classList.toggle('on', x === a));
+      render($('#q').value);
+    }));
   }
 
   async function ficheClient(id) {
@@ -361,6 +396,7 @@
               ${avatar(client, true)}
               <div style="flex:1;min-width:0">
                 <h1>${esc(client.nom)}</h1>
+                ${client.sexe ? `<span class="sx sx-${client.sexe}" style="margin-top:6px">${SEXES[client.sexe]}</span>` : ''}
                 ${client.telephone ? `<p>${icon('phone')}${esc(client.telephone)}</p>` : ''}
                 ${client.adresse ? `<p>${icon('map-pin')}${esc(client.adresse)}</p>` : ''}
               </div>
@@ -395,7 +431,7 @@
   }
 
   async function formClient(id) {
-    const client = id ? await DB.get('clients', id) : { nom: '', telephone: '', adresse: '', notes: '', mesures: {} };
+    const client = id ? await DB.get('clients', id) : { nom: '', sexe: '', telephone: '', adresse: '', notes: '', mesures: {} };
     if (!client) return notFound();
     const m = client.mesures || {};
     view.innerHTML = `
@@ -405,6 +441,12 @@
         <section class="card">
           <h2>${icon('user')}Coordonnées</h2>
           <label class="field"><span>Nom complet <em>*</em></span><input name="nom" required value="${esc(client.nom)}" autocomplete="off" placeholder="Ex : Aïchatou Moussa"></label>
+          <div class="field"><span>Sexe <em>*</em></span>
+            <div class="gender" role="radiogroup" aria-label="Sexe">
+              <label><input type="radio" name="sexe" value="F" ${client.sexe === 'F' ? 'checked' : ''}><span>${icon('user')}Femme</span></label>
+              <label><input type="radio" name="sexe" value="H" ${client.sexe === 'H' ? 'checked' : ''}><span>${icon('user')}Homme</span></label>
+            </div>
+          </div>
           <div class="cols">
             <label class="field"><span>Téléphone</span><input name="telephone" type="tel" inputmode="tel" value="${esc(client.telephone)}" placeholder="${esc(BRAND.phonePrefix)} 90 00 00 00"></label>
             <label class="field"><span>Quartier / adresse</span><input name="adresse" value="${esc(client.adresse)}" placeholder="Ex : Plateau"></label>
@@ -412,9 +454,9 @@
         </section>
         <section class="card" id="mesures">
           <h2>${icon('ruler')}Mesures</h2>
-          <p class="hint">En centimètres. Remplissez seulement celles dont vous avez besoin.</p>
+          <p class="hint" id="mhint">En centimètres. Remplissez seulement celles dont vous avez besoin.</p>
           <div class="cols three">
-            ${MESURES.map(([k, l]) => `<label class="field"><span>${l}</span><span class="unit" data-unit="cm"><input name="m_${k}" inputmode="decimal" value="${esc(m[k] || '')}"></span></label>`).join('')}
+            ${MESURES.map(([k, l, g]) => `<label class="field" data-g="${g}"><span>${l}</span><span class="unit" data-unit="cm"><input name="m_${k}" inputmode="decimal" value="${esc(m[k] || '')}"></span></label>`).join('')}
           </div>
         </section>
         <section class="card">
@@ -428,15 +470,30 @@
         </div>
       </form>
     `;
+    const syncSexe = () => {
+      const sx = ($('input[name=sexe]:checked') || {}).value || '';
+      $$('[data-g]', view).forEach(el => {
+        const g = el.dataset.g;
+        const hasValue = $('input', el).value.trim() !== '';
+        el.hidden = !!(g && sx && g !== sx && !hasValue);
+      });
+      $('#mhint').textContent = sx
+        ? `Mesures ${sx === 'F' ? 'femme' : 'homme'}, en centimètres. Remplissez seulement celles dont vous avez besoin.`
+        : 'Choisissez le sexe pour afficher les mesures adaptées. En centimètres.';
+    };
+    $$('input[name=sexe]').forEach(r => r.addEventListener('change', syncSexe));
+    syncSexe();
     $('#f').addEventListener('submit', async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const nom = fd.get('nom').trim();
       if (!nom) { e.target.nom.focus(); return toast('Le nom est obligatoire', 'triangle-alert'); }
+      const sexe = fd.get('sexe') || '';
+      if (!sexe) { $('.gender').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Choisissez Femme ou Homme', 'triangle-alert'); }
       const mesures = {};
       MESURES.forEach(([k]) => { const v = fd.get('m_' + k).trim(); if (v) mesures[k] = v; });
       const obj = {
-        ...client, id: id || DB.uid(), nom,
+        ...client, id: id || DB.uid(), nom, sexe,
         telephone: fd.get('telephone').trim(), adresse: fd.get('adresse').trim(),
         notes: fd.get('notes').trim(), mesures,
         createdAt: client.createdAt || new Date().toISOString(),
@@ -590,7 +647,8 @@
         </section>
         <section class="card">
           <h2>${icon('shirt')}Modèle</h2>
-          <label class="field"><span>Modèle <em>*</em></span><input name="modele" value="${esc(c.modele)}" placeholder="Ex : Grand boubou brodé"></label>
+          <label class="field"><span>Modèle <em>*</em></span><input name="modele" value="${esc(c.modele)}" placeholder="Ex : Grand boubou brodé" autocomplete="off"></label>
+          <div class="model-picks" id="picks"></div>
           <label class="field"><span>Tissu</span><input name="tissu" value="${esc(c.tissu)}" placeholder="Ex : Bazin riche apporté par le client"></label>
           <label class="field"><span>Détails</span><textarea name="notes" placeholder="Broderie, coupe, finitions…">${esc(c.notes)}</textarea></label>
         </section>
@@ -613,6 +671,22 @@
     $$('[data-money]').forEach(inp => inp.addEventListener('input', () => {
       const v = num(inp.value); inp.value = v ? money(v) : '';
     }));
+    const byId = Object.fromEntries(clients.map(x => [x.id, x]));
+    const renderPicks = () => {
+      const cl = byId[$('select[name=clientId]').value];
+      const sx = cl?.sexe;
+      const list = sx ? MODELES[sx] : [...new Set([...MODELES.F, ...MODELES.H])];
+      $('#picks').innerHTML = `<span class="picks-label">${sx ? `Modèles ${sx === 'F' ? 'femme' : 'homme'}` : 'Modèles courants'}</span>` +
+        list.map(mo => `<button type="button" class="pick">${esc(mo)}</button>`).join('');
+      $$('#picks .pick').forEach(b => b.addEventListener('click', () => {
+        const inp = $('input[name=modele]');
+        inp.value = b.textContent;
+        $$('#picks .pick').forEach(x => x.classList.toggle('on', x === b));
+        inp.focus();
+      }));
+    };
+    $('select[name=clientId]').addEventListener('change', renderPicks);
+    renderPicks();
     $('#f').addEventListener('submit', async e => {
       e.preventDefault();
       const f = e.target, fd = new FormData(f);
@@ -695,10 +769,10 @@
             </div></div>
           <div class="settings-row"><span class="thumb tone-gold">${icon('smartphone')}</span>
             <span class="body"><b>Installer l'application</b><span>Android, PC : menu ⋮ puis « Installer ». iPhone : Partager puis « Sur l'écran d'accueil ».</span></span>
-            <button class="btn sm secondary" id="inst" ${deferredInstall ? '' : 'hidden'}>Installer</button></div>
+            <button class="btn sm secondary" id="inst">${isStandalone() ? 'Installée' : 'Installer'}</button></div>
         </section>
       </div>
-      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.2</p>
+      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.3</p>
     `;
     $('#exp').addEventListener('click', async () => { await exportData(); reglages(); });
     $$('[data-theme]', view).forEach(b => b.addEventListener('click', () => {
@@ -707,7 +781,7 @@
       else { document.documentElement.dataset.theme = t; try { localStorage.setItem('theme', t); } catch {} }
       reglages();
     }));
-    $('#inst')?.addEventListener('click', promptInstall);
+    $('#inst')?.addEventListener('click', () => { if (!isStandalone()) promptInstall(); });
     $('#imp').addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
@@ -773,15 +847,53 @@
     const bar = $('#appbar');
     addEventListener('scroll', () => bar.classList.toggle('scrolled', scrollY > 4), { passive: true });
     renderSideBackup();
+    renderSideInstall();
+    $('#sideInstall')?.addEventListener('click', promptInstall);
     addEventListener('hashchange', route);
     route();
   }
 
   let deferredInstall = null;
-  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
+  const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; renderSideInstall(); });
+  addEventListener('appinstalled', () => { deferredInstall = null; renderSideInstall(); toast('Application installée'); });
+
   async function promptInstall() {
-    if (!deferredInstall) return;
-    deferredInstall.prompt(); await deferredInstall.userChoice; deferredInstall = null;
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      const { outcome } = await deferredInstall.userChoice;
+      deferredInstall = null;
+      if (outcome === 'accepted') return;
+    }
+    installGuide();
+  }
+
+  function installGuide() {
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/.test(ua);
+    const android = /Android/.test(ua);
+    const firefox = /Firefox\//.test(ua);
+    const edge = /Edg\//.test(ua);
+    const safariMac = /Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua);
+    let steps;
+    if (ios) steps = ['Ouvrez ce site dans <b>Safari</b>.', 'Touchez le bouton <b>Partager</b> (carré avec une flèche vers le haut).', 'Choisissez <b>Sur l\'écran d\'accueil</b>, puis <b>Ajouter</b>.'];
+    else if (android) steps = ['Ouvrez ce site dans <b>Chrome</b>.', 'Touchez le menu <b>⋮</b> en haut à droite.', 'Choisissez <b>Installer l\'application</b> (ou « Ajouter à l\'écran d\'accueil »).'];
+    else if (firefox) steps = ['Firefox ne sait pas installer les applications sur ordinateur.', 'Ouvrez ce même lien dans <b>Google Chrome</b> ou <b>Microsoft Edge</b> (déjà présent sur Windows).', 'Puis revenez dans Réglages et cliquez <b>Installer</b>.'];
+    else if (safariMac) steps = ['Dans Safari, ouvrez le menu <b>Fichier</b>.', 'Choisissez <b>Ajouter au Dock</b>.'];
+    else if (edge) steps = ['Cliquez le menu <b>…</b> en haut à droite d\'Edge.', 'Allez dans <b>Applications</b>.', 'Cliquez <b>Installer ce site en tant qu\'application</b>, puis <b>Installer</b>.'];
+    else steps = ['Regardez à droite de la barre d\'adresse de Chrome : si une petite icône <b>écran avec une flèche</b> apparaît, cliquez dessus puis <b>Installer</b>.', 'Sinon, cliquez le menu <b>⋮</b> en haut à droite, puis <b>Caster, enregistrer et partager</b>.', 'Cliquez <b>Installer la page en tant qu\'application…</b>, puis <b>Installer</b>.'];
+    sheet(`
+      <h3>Installer l'application</h3>
+      <p>Suivez ces étapes. L'application apparaîtra ensuite sur votre bureau ou votre écran d'accueil et fonctionnera sans internet.</p>
+      <ol class="steps">${steps.map(t => `<li><span>${t}</span></li>`).join('')}</ol>
+      <div class="actions"><button class="btn" data-close>J'ai compris</button></div>`);
+  }
+
+  function renderSideInstall() {
+    const el = $('#sideInstall');
+    if (!el) return;
+    el.hidden = isStandalone();
+    el.innerHTML = `${icon('download')}<span>Installer l'application</span>`;
   }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
