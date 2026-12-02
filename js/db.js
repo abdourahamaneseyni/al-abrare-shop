@@ -1,8 +1,8 @@
 // Stockage local (IndexedDB). Les données restent sur l'appareil.
 const DB = (() => {
   const NAME = 'al-abrare-shop';
-  const VERSION = 1;
-  const STORES = ['clients', 'commandes'];
+  const VERSION = 2;
+  const STORES = ['clients', 'commandes', 'mouvements'];
   let dbPromise;
 
   function open() {
@@ -17,6 +17,10 @@ const DB = (() => {
         if (!db.objectStoreNames.contains('commandes')) {
           const s = db.createObjectStore('commandes', { keyPath: 'id' });
           s.createIndex('clientId', 'clientId');
+        }
+        if (!db.objectStoreNames.contains('mouvements')) {
+          const m = db.createObjectStore('mouvements', { keyPath: 'id' });
+          m.createIndex('date', 'date');
         }
       };
       req.onsuccess = () => resolve(req.result);

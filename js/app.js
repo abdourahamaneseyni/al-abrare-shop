@@ -94,9 +94,9 @@
     `<div class="empty"><div class="ill">${icon(ic)}</div><b>${title}</b><p>${text}</p>${cta}</div>`;
 
   async function load() {
-    const [clients, commandes] = await Promise.all([DB.all('clients'), DB.all('commandes')]);
+    const [clients, commandes, mouvements] = await Promise.all([DB.all('clients'), DB.all('commandes'), DB.all('mouvements')]);
     const byId = Object.fromEntries(clients.map(c => [c.id, c]));
-    return { clients, commandes, byId };
+    return { clients, commandes, mouvements, byId };
   }
 
   // ================= Fenêtres =================
@@ -148,7 +148,13 @@
         <a href="#/commandes/nouvelle" data-close><span class="thumb tone-brand">${icon('scissors')}</span><span>Nouvelle commande<small>Modèle, prix, avance, livraison</small></span></a>
         <a href="#/clients/nouveau" data-close><span class="thumb tone-gold">${icon('user')}</span><span>Nouveau client<small>Coordonnées et mesures</small></span></a>
         <a href="#/commandes?f=dettes" data-close><span class="thumb tone-good">${icon('hand-coins')}</span><span>Encaisser un paiement<small>Choisir une commande impayée</small></span></a>
-      </div>`);
+        <button type="button" id="qaDep"><span class="thumb tone-danger">${icon('arrow-up-right')}</span><span>Ajouter une dépense<small>Tissu, loyer, électricité…</small></span></button>
+      </div>`, (el, close) => {
+      $('#qaDep', el).addEventListener('click', () => {
+        close();
+        setTimeout(() => mouvementSheet({ type: 'depense', date: today() }, () => route()), 220);
+      });
+    });
   }
 
   function paySheet(c, after) {
@@ -241,13 +247,14 @@
 
   // ================= Tableau de bord =================
   async function accueil() {
-    const { clients, commandes, byId } = await load();
+    const { clients, commandes, mouvements, byId } = await load();
     const t = today();
     const actives = commandes.filter(c => c.statut !== 'livre');
     const prets = commandes.filter(c => c.statut === 'pret');
     const late = actives.filter(isLate);
     const dette = commandes.reduce((s, c) => s + reste(c), 0);
     const months = monthlyChart(commandes);
+    const mtot = totals(journal(commandes, mouvements, byId, t.slice(0, 7)));
     const cur = months[5].total, prev = months[4].total;
     const delta = prev > 0 ? Math.round((cur - prev) / prev * 100) : null;
     const h = new Date().getHours();
@@ -292,7 +299,7 @@
             <div class="chart">${chartSvg(months)}<div class="tip"></div></div>
             <div class="hero-split">
               <div><small>Reste à encaisser</small><b class="num">${fcfaTxt(dette)}</b></div>
-              <div><small>Commandes en cours</small><b class="num">${actives.length}</b></div>
+              <a href="#/finances"><small>Bénéfice du mois ${icon('chevron-right')}</small><b class="num">${mtot.benefice < 0 ? '−' : ''}${fcfaTxt(Math.abs(mtot.benefice))}</b></a>
             </div>
           </section>
 
@@ -717,16 +724,305 @@
     });
   }
 
+
+  // ================= Finances =================
+  const CAT_DEP = [
+    ['tissu', 'Tissus', 'shirt'],
+    ['fournitures', 'Fournitures (fil, boutons…)', 'scissors'],
+    ['loyer', 'Loyer', 'house'],
+    ['energie', 'Électricité et eau', 'zap'],
+    ['transport', 'Transport', 'bus'],
+    ['entretien', 'Entretien des machines', 'wrench'],
+    ['communication', 'Téléphone et internet', 'phone'],
+    ['publicite', 'Publicité', 'megaphone'],
+    ['autre', 'Autre dépense', 'circle-ellipsis'],
+  ];
+  const CAT_ENT = [
+    ['retouche', 'Retouche', 'scissors'],
+    ['vente', 'Vente (tissu, accessoires)', 'shopping-bag'],
+    ['apport', 'Apport personnel', 'piggy-bank'],
+    ['autre', 'Autre entrée', 'circle-ellipsis'],
+  ];
+  const catOf = (type, k) => (type === 'depense' ? CAT_DEP : CAT_ENT).find(c => c[0] === k) || ['autre', 'Autre', 'circle-ellipsis'];
+  const monthKey = d => d.slice(0, 7);
+  const monthLabel = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }); };
+  const shiftMonth = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
+  // Tous les mouvements de caisse d'un mois : paiements des commandes + entrées + dépenses
+  function journal(commandes, mouvements, byId, mk) {
+    const rows = [];
+    commandes.forEach(c => (c.paiements || []).forEach(p => {
+      if ((p.date || '').startsWith(mk)) rows.push({
+        kind: 'paiement', type: 'entree', montant: num(p.montant), date: p.date,
+        titre: byId[c.clientId]?.nom || 'Client', sous: c.modele, href: '#/commandes/' + c.id,
+      });
+    }));
+    mouvements.forEach(m => {
+      if ((m.date || '').startsWith(mk)) rows.push({ kind: 'manuel', ...m, montant: num(m.montant) });
+    });
+    return rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
+
+  function totals(rows) {
+    const paiements = rows.filter(r => r.kind === 'paiement').reduce((s, r) => s + r.montant, 0);
+    const autres = rows.filter(r => r.kind === 'manuel' && r.type === 'entree').reduce((s, r) => s + r.montant, 0);
+    const depenses = rows.filter(r => r.type === 'depense').reduce((s, r) => s + r.montant, 0);
+    return { paiements, autres, entrees: paiements + autres, depenses, benefice: paiements + autres - depenses };
+  }
+
+  function finChartSvg(months) {
+    const W = 600, H = 100, gapG = 22, gapB = 4;
+    const max = Math.max(1, ...months.flatMap(m => [m.inn, m.out]));
+    const gw = (W - gapG * (months.length - 1)) / months.length, bw = (gw - gapB) / 2;
+    const bar = (x, v, cls) => {
+      const h = v > 0 ? Math.max(5, v / max * (H - 6)) : 2, y = H - h, r = Math.min(5, h / 2);
+      return `<path class="${cls}" d="M${x},${H} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${H} Z"/>`;
+    };
+    const g = months.map((m, i) => {
+      const x = i * (gw + gapG);
+      return `<g data-i="${i}">${bar(x, m.inn, 'bar in')}${bar(x + bw + gapB, m.out, 'bar out')}
+        <rect class="bar-hit" x="${x - gapG / 2}" y="0" width="${gw + gapG}" height="${H}"/></g>`;
+    }).join('');
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Entrées et dépenses des 6 derniers mois">
+      <line class="base" x1="0" x2="${W}" y1="${H}" y2="${H}"/>${g}</svg>
+      <div class="chart-lbls">${months.map(m => `<span>${m.d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</span>`).join('')}</div>`;
+  }
+
+  function bindFinChart(root, months) {
+    const tip = $('.tip', root), svg = $('svg', root);
+    const show = g => {
+      const m = months[+g.dataset.i];
+      $$('g[data-i]', svg).forEach(x => x.classList.toggle('hl', x === g));
+      const bb = g.getBoundingClientRect(), rb = root.getBoundingClientRect();
+      tip.innerHTML = `<small>${m.d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</small>
+        <span class="tip-row"><i class="sw in"></i>Entrées ${fcfaTxt(m.inn)}</span>
+        <span class="tip-row"><i class="sw out"></i>Dépenses ${fcfaTxt(m.out)}</span>`;
+      tip.style.left = Math.min(Math.max(bb.left - rb.left + bb.width / 2, 90), rb.width - 90) + 'px';
+      tip.style.top = '0px';
+      tip.classList.add('show');
+    };
+    $$('g[data-i]', svg).forEach(g => { g.addEventListener('pointerenter', () => show(g)); g.addEventListener('click', () => show(g)); });
+    svg.addEventListener('pointerleave', () => { tip.classList.remove('show'); $$('g[data-i]', svg).forEach(x => x.classList.remove('hl')); });
+  }
+
+  function monthsSeries(commandes, mouvements, byId, mk, n = 6) {
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) {
+      const k = shiftMonth(mk, -i);
+      const t = totals(journal(commandes, mouvements, byId, k));
+      const [y, m] = k.split('-').map(Number);
+      out.push({ key: k, d: new Date(y, m - 1, 1), inn: t.entrees, out: t.depenses });
+    }
+    return out;
+  }
+
+  async function finances(params) {
+    const { commandes, mouvements, byId } = await load();
+    const mk = /^\d{4}-\d{2}$/.test(params.get('m') || '') ? params.get('m') : today().slice(0, 7);
+    const curMk = today().slice(0, 7);
+    const rows = journal(commandes, mouvements, byId, mk);
+    const t = totals(rows);
+    const prev = totals(journal(commandes, mouvements, byId, shiftMonth(mk, -1)));
+    const months = monthsSeries(commandes, mouvements, byId, mk);
+    const dette = commandes.reduce((s, c) => s + reste(c), 0);
+    const filtre = params.get('f') || 'tout';
+
+    // Dépenses par catégorie
+    const parCat = {};
+    rows.filter(r => r.type === 'depense').forEach(r => { parCat[r.categorie] = (parCat[r.categorie] || 0) + r.montant; });
+    const cats = Object.entries(parCat).sort((a, b) => b[1] - a[1]);
+    const maxCat = Math.max(1, ...cats.map(c => c[1]));
+
+    const shown = rows.filter(r => filtre === 'tout' || (filtre === 'entrees' ? r.type === 'entree' : r.type === 'depense'));
+    const byDay = {};
+    shown.forEach(r => (byDay[r.date] ||= []).push(r));
+
+    const delta = prev.benefice !== 0 ? Math.round((t.benefice - prev.benefice) / Math.abs(prev.benefice) * 100) : null;
+    const q = f => `#/finances?m=${mk}${f && f !== 'tout' ? '&f=' + f : ''}`;
+
+    const row = r => {
+      const isIn = r.type === 'entree';
+      if (r.kind === 'paiement') return `<a class="rowi" href="${r.href}">
+          <span class="thumb tone-good">${icon('banknote')}</span>
+          <span class="body"><span class="t">${esc(r.titre)}</span><span class="s">Paiement · ${esc(r.sous)}</span></span>
+          <span class="end"><span class="amt num in">+${money(r.montant)}</span></span></a>`;
+      const [, lab, ic] = catOf(r.type, r.categorie);
+      return `<button class="rowi" data-edit="${r.id}">
+          <span class="thumb ${isIn ? 'tone-good' : 'tone-danger'}">${icon(ic)}</span>
+          <span class="body"><span class="t">${esc(r.libelle || lab)}</span><span class="s">${esc(lab)}${r.note ? ' · ' + esc(r.note) : ''}</span></span>
+          <span class="end"><span class="amt num ${isIn ? 'in' : 'out'}">${isIn ? '+' : '−'}${money(r.montant)}</span></span></button>`;
+    };
+
+    view.innerHTML = `
+      <div class="page-head">
+        <div><div class="eyebrow">Caisse</div><h1>Finances</h1></div>
+        <div class="actions">
+          <button class="btn secondary" data-add="entree">${icon('arrow-down-left')}Entrée</button>
+          <button class="btn" data-add="depense">${icon('arrow-up-right')}Dépense</button>
+        </div>
+      </div>
+
+      <div class="month-nav">
+        <a class="icon-btn" href="#/finances?m=${shiftMonth(mk, -1)}" aria-label="Mois précédent">${icon('chevron-left')}</a>
+        <b>${monthLabel(mk)}</b>
+        ${mk < curMk ? `<a class="icon-btn" href="#/finances?m=${shiftMonth(mk, 1)}" aria-label="Mois suivant">${icon('chevron-right')}</a>` : '<span class="icon-btn ghost-btn" aria-hidden="true"></span>'}
+      </div>
+
+      <div class="grid dash">
+        <div>
+          <section class="hero">
+            ${BRAND.logo ? `<img class="hero-mono" src="${esc(BRAND.logo)}" alt="">` : ''}
+            <div class="eyebrow">Bénéfice ${mk === curMk ? 'du mois' : 'de ' + monthLabel(mk)}</div>
+            <div class="hero-amount num ${t.benefice < 0 ? 'neg' : ''}">${t.benefice < 0 ? '−' : ''}${money(Math.abs(t.benefice))}<span>FCFA</span></div>
+            <div class="hero-sub">
+              ${delta !== null ? `<span class="trend ${delta < 0 ? 'down' : ''}">${icon('trending-up')}${delta > 0 ? '+' : ''}${delta} %</span><span>par rapport au mois précédent</span>` : '<span>Entrées moins dépenses</span>'}
+            </div>
+            <div class="chart">${finChartSvg(months)}<div class="tip"></div></div>
+            <div class="legend"><span><i class="sw in"></i>Entrées</span><span><i class="sw out"></i>Dépenses</span></div>
+            <div class="hero-split">
+              <div><small>Entrées</small><b class="num">${fcfaTxt(t.entrees)}</b></div>
+              <div><small>Dépenses</small><b class="num">${fcfaTxt(t.depenses)}</b></div>
+            </div>
+          </section>
+
+          <div class="kpis three">
+            <div class="kpi"><span class="ico tone-good">${icon('banknote')}</span><b class="num sm">${money(t.paiements)}</b><span>Paiements des commandes</span></div>
+            <div class="kpi"><span class="ico tone-info">${icon('arrow-down-left')}</span><b class="num sm">${money(t.autres)}</b><span>Autres entrées</span></div>
+            <a class="kpi" href="#/commandes?f=dettes"><span class="ico tone-gold">${icon('hand-coins')}</span><b class="num sm">${money(dette)}</b><span>Reste à encaisser (clients)</span></a>
+          </div>
+
+          <section class="card" style="margin-top:14px">
+            <div class="card-head"><h2>Dépenses par catégorie</h2></div>
+            ${cats.length ? `<div class="cat-bars">${cats.map(([k, v]) => {
+              const [, lab, ic] = catOf('depense', k);
+              return `<div class="cat-bar"><span class="thumb tone-danger">${icon(ic)}</span>
+                <div class="body"><div class="row-top"><span>${esc(lab)}</span><b class="num">${fcfaTxt(v)}</b></div>
+                <div class="bar-track"><i style="width:${Math.round(v / maxCat * 100)}%"></i></div>
+                <small>${Math.round(v / Math.max(1, t.depenses) * 100)} % des dépenses</small></div></div>`;
+            }).join('')}</div>` : `<div class="empty sm"><p>Aucune dépense enregistrée ce mois-ci.</p><button class="btn sm secondary" data-add="depense">${icon('plus')}Ajouter une dépense</button></div>`}
+          </section>
+        </div>
+
+        <section class="card">
+          <div class="card-head"><h2>Journal de caisse</h2></div>
+          <div class="seg" style="margin-bottom:10px">
+            <a class="${filtre === 'tout' ? 'on' : ''}" href="${q('tout')}">Tout<span class="c">${rows.length}</span></a>
+            <a class="${filtre === 'entrees' ? 'on' : ''}" href="${q('entrees')}">Entrées<span class="c">${rows.filter(r => r.type === 'entree').length}</span></a>
+            <a class="${filtre === 'depenses' ? 'on' : ''}" href="${q('depenses')}">Dépenses<span class="c">${rows.filter(r => r.type === 'depense').length}</span></a>
+          </div>
+          ${shown.length ? Object.entries(byDay).map(([d, list]) => `
+            <div class="group-label">${esc(dateFr(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+            <div class="rows">${list.map(row).join('')}</div>`).join('')
+            : `<div class="empty sm"><p>Aucun mouvement pour cette période.</p></div>`}
+        </section>
+      </div>
+    `;
+    $$('[data-add]').forEach(b => b.addEventListener('click', () => mouvementSheet({ type: b.dataset.add, date: mk === curMk ? today() : mk + '-01' }, () => finances(params))));
+    $$('[data-edit]').forEach(b => b.addEventListener('click', () => {
+      const m = mouvements.find(x => x.id === b.dataset.edit);
+      if (m) mouvementSheet(m, () => finances(params));
+    }));
+    bindFinChart($('.chart', view), months);
+  }
+
+  function mouvementSheet(m, after) {
+    const isNew = !m.id;
+    let type = m.type || 'depense';
+    const draw = () => (type === 'depense' ? CAT_DEP : CAT_ENT).map(([k, l, ic]) =>
+      `<button type="button" class="cat-chip ${k === (m.categorie || '') ? 'on' : ''}" data-cat="${k}">${icon(ic)}<span>${esc(l)}</span></button>`).join('');
+    sheet(`
+      <h3>${isNew ? (type === 'depense' ? 'Nouvelle dépense' : 'Nouvelle entrée') : 'Modifier le mouvement'}</h3>
+      <form id="mf" class="mv-form" novalidate>
+        <div class="type-switch" role="radiogroup" aria-label="Type">
+          <button type="button" data-type="depense" class="${type === 'depense' ? 'on' : ''}">${icon('arrow-up-right')}Dépense</button>
+          <button type="button" data-type="entree" class="${type === 'entree' ? 'on' : ''}">${icon('arrow-down-left')}Entrée</button>
+        </div>
+        <label class="field"><span class="sr-only">Montant</span>
+          <input class="amount-input" name="montant" inputmode="numeric" placeholder="0" autocomplete="off" value="${m.montant ? money(m.montant) : ''}" autofocus>
+        </label>
+        <div class="field"><span>Catégorie</span><div class="cat-chips" id="cats">${draw()}</div></div>
+        <div class="cols">
+          <label class="field"><span>Libellé</span><input name="libelle" value="${esc(m.libelle || '')}" placeholder="Ex : 3 m de bazin" autocomplete="off"></label>
+          <label class="field"><span>Date</span><input name="date" type="date" value="${esc(m.date || today())}"></label>
+        </div>
+        <label class="field"><span>Note</span><input name="note" value="${esc(m.note || '')}" placeholder="Facultatif" autocomplete="off"></label>
+        <div class="actions">
+          ${isNew ? '<button class="btn secondary" type="button" data-close>Annuler</button>' : `<button class="btn danger" type="button" id="mdel">${icon('trash-2')}Supprimer</button>`}
+          <button class="btn" type="submit">${icon('check')}Enregistrer</button>
+        </div>
+      </form>`, (el, close) => {
+      const inp = $('input[name=montant]', el);
+      inp.addEventListener('input', () => { const v = num(inp.value); inp.value = v ? money(v) : ''; });
+      const bindCats = () => $$('[data-cat]', el).forEach(b => b.addEventListener('click', () => {
+        m.categorie = b.dataset.cat;
+        $$('[data-cat]', el).forEach(x => x.classList.toggle('on', x === b));
+      }));
+      bindCats();
+      $$('[data-type]', el).forEach(b => b.addEventListener('click', () => {
+        if (type === b.dataset.type) return;
+        type = b.dataset.type; m.categorie = '';
+        $$('[data-type]', el).forEach(x => x.classList.toggle('on', x === b));
+        $('#cats', el).innerHTML = draw(); bindCats();
+        $('h3', el).textContent = isNew ? (type === 'depense' ? 'Nouvelle dépense' : 'Nouvelle entrée') : 'Modifier le mouvement';
+      }));
+      $('#mf', el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const montant = num(fd.get('montant'));
+        if (montant <= 0) { inp.focus(); return toast('Saisissez un montant', 'triangle-alert'); }
+        if (!m.categorie) return toast('Choisissez une catégorie', 'triangle-alert');
+        const obj = {
+          id: m.id || DB.uid(), type, categorie: m.categorie, montant,
+          libelle: fd.get('libelle').trim(), note: fd.get('note').trim(),
+          date: fd.get('date') || today(), createdAt: m.createdAt || new Date().toISOString(),
+        };
+        await DB.put('mouvements', obj);
+        close();
+        toast(type === 'depense' ? 'Dépense enregistrée' : 'Entrée enregistrée');
+        after?.();
+      });
+      $('#mdel', el)?.addEventListener('click', async () => {
+        await DB.del('mouvements', m.id);
+        close();
+        toast('Mouvement supprimé', 'trash-2');
+        after?.();
+      });
+    });
+  }
+
   // ================= Réglages =================
   const lastBackup = () => { try { return localStorage.getItem('lastBackup'); } catch { return null; } };
 
-  async function exportData() {
-    const data = { app: 'al-abrare-shop', version: 1, date: new Date().toISOString() };
+  async function backupBlob() {
+    const data = { app: 'al-abrare-shop', version: 2, date: new Date().toISOString() };
     for (const s of DB.STORES) data[s] = await DB.all(s);
-    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    return new Blob([JSON.stringify(data)], { type: 'application/json' });
+  }
+  const backupName = () => `al-abrare-sauvegarde-${today()}.json`;
+  const canShareFiles = () => {
+    try { return !!navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'test.json', { type: 'application/json' })] }); }
+    catch { return false; }
+  };
+
+  // Envoyer la sauvegarde vers une autre application (WhatsApp, e-mail, Drive…)
+  async function shareData() {
+    const file = new File([await backupBlob()], backupName(), { type: 'application/json' });
+    try {
+      await navigator.share({ files: [file], title: 'Sauvegarde Al Abrare Shop', text: 'Sauvegarde Al Abrare Shop du ' + dateFr(today(), { day: 'numeric', month: 'long', year: 'numeric' }) });
+      try { localStorage.setItem('lastBackup', today()); } catch {}
+      renderSideBackup();
+      toast('Sauvegarde envoyée');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      toast("L'envoi n'a pas marché : téléchargez le fichier à la place", 'triangle-alert');
+    }
+  }
+
+  async function exportData() {
+    const blob = await backupBlob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `al-abrare-sauvegarde-${today()}.json`;
+    a.download = backupName();
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     try { localStorage.setItem('lastBackup', today()); } catch {}
@@ -755,7 +1051,8 @@
           <p class="muted" style="margin:0 0 16px">Vos données sont enregistrées uniquement sur cet appareil. Sauvegardez régulièrement et gardez le fichier en lieu sûr (WhatsApp, Google Drive, clé USB).</p>
           <div class="settings-row"><span class="thumb tone-good">${icon('download')}</span>
             <span class="body"><b>Sauvegarder</b><span>${lb ? 'Dernière sauvegarde : ' + dateFr(lb, { day: 'numeric', month: 'long', year: 'numeric' }) : 'Jamais sauvegardé'}</span></span>
-            <button class="btn sm" id="exp">Télécharger</button></div>
+            <span class="btn-pair">${canShareFiles() ? `<button class="btn sm secondary" id="shr">${icon('message-circle')}Envoyer</button>` : ''}<button class="btn sm" id="exp">Télécharger</button></span></div>
+          <div class="transfer-tip">${icon('smartphone')}<span><b>Passer du PC au téléphone (ou l'inverse)</b> : sur le premier appareil, ${canShareFiles() ? '<b>Envoyer</b> la sauvegarde par WhatsApp à vous-même' : '<b>Télécharger</b> la sauvegarde puis envoyez-vous le fichier par WhatsApp'}. Sur l'autre appareil, ouvrez l'application puis <b>Restaurer</b> et choisissez ce fichier.</span></div>
           <div class="settings-row"><span class="thumb tone-info">${icon('upload')}</span>
             <span class="body"><b>Restaurer</b><span>Remplace les données par celles d'un fichier</span></span>
             <label class="btn sm secondary">Choisir<input type="file" id="imp" accept="application/json,.json" hidden></label></div>
@@ -774,9 +1071,10 @@
             <button class="btn sm secondary" id="inst">${isStandalone() ? 'Installée' : 'Installer'}</button></div>
         </section>
       </div>
-      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.4</p>
+      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.5</p>
     `;
     $('#exp').addEventListener('click', async () => { await exportData(); reglages(); });
+    $('#shr')?.addEventListener('click', async () => { await shareData(); reglages(); });
     $$('[data-theme]', view).forEach(b => b.addEventListener('click', () => {
       const t = b.dataset.theme;
       if (t === 'auto') { delete document.documentElement.dataset.theme; try { localStorage.removeItem('theme'); } catch {} }
@@ -811,7 +1109,7 @@
     const parts = (path || '/').split('/').filter(Boolean);
     $$('.overlay').forEach(o => o.remove());
     document.body.style.overflow = '';
-    const tab = { clients: 'clients', commandes: 'commandes', reglages: 'reglages' }[parts[0]] || 'accueil';
+    const tab = { clients: 'clients', commandes: 'commandes', finances: 'finances', reglages: 'reglages' }[parts[0]] || 'accueil';
     $$('[data-tab]').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
     document.body.classList.toggle('is-form', /^(nouveau|nouvelle)$/.test(parts[1] || '') || (parts[2] || '').startsWith('modifier'));
     try {
@@ -825,7 +1123,8 @@
         else if (parts[1] === 'nouvelle') await formCommande(null, params);
         else if (parts[2] === 'modifier') await formCommande(parts[1], params);
         else await ficheCommande(parts[1]);
-      } else if (parts[0] === 'reglages') await reglages();
+      } else if (parts[0] === 'finances') await finances(params);
+      else if (parts[0] === 'reglages') await reglages();
       else await accueil();
     } catch (err) {
       console.error(err);

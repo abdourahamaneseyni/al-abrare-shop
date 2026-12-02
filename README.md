@@ -4,14 +4,17 @@ Logiciel de gestion de l'atelier de couture **Al Abrare Shop** : clients, mesure
 
 C'est une application web installable (PWA) : elle s'installe sur PC (Chrome, Edge) et sur téléphone (Android, iPhone) et fonctionne sans internet. Les données restent sur l'appareil ; pensez à faire des sauvegardes depuis **Réglages**.
 
-## Fonctions (version 0.2)
+## Fonctions (version 0.5)
 
 - **Clients** : nom, téléphone, adresse, 13 mesures, notes, appel et WhatsApp en un clic, recherche
 - **Commandes** : modèle, tissu, prix, avance, paiements successifs, reste à payer, date de livraison, statut (En cours, Prêt, Livré), filtres
 - **Accueil** : nombre de clients et de commandes, reste à encaisser, prochaines livraisons et retards
 - **Réglages** : sauvegarde et restauration des données (fichier .json)
 
-À venir : caisse et dépenses, bilan du mois, reçus.
+- **Finances** : bénéfice du mois, entrées et dépenses par catégorie, graphique sur 6 mois, journal de caisse (paiements des commandes inclus)
+- **Transfert entre appareils** : bouton Envoyer (WhatsApp…) ou Télécharger, puis Restaurer sur l'autre appareil
+
+À venir : reçus.
 
 ## Mise en ligne
 
