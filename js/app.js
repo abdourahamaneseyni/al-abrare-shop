@@ -577,6 +577,7 @@
             <div style="flex:1;min-width:0">
               <h1>${esc(c.modele)}</h1>
               ${cl ? `<a class="client-link" href="#/clients/${cl.id}">${avatar(cl)}<span>${esc(cl.nom)}</span></a>` : '<p class="muted">Client supprimé</p>'}
+              ${cl ? `<div><button class="btn sm wa" id="waBtn" style="margin-top:12px">${icon('message-circle')}Prévenir sur WhatsApp</button></div>` : ''}
             </div>
             <a class="icon-btn" href="#/commandes/${id}/modifier" aria-label="Modifier">${icon('pencil')}</a>
           </div>
@@ -616,6 +617,7 @@
       c.statut = b.dataset.statut;
       await DB.put('commandes', c);
       toast('Statut : ' + STATUT[c.statut].label);
+      if (c.statut === 'pret' || c.statut === 'livre') pendingWa = { id, kind: c.statut };
       refresh();
     }));
     $$('[data-delpay]').forEach(b => b.addEventListener('click', async () => {
@@ -626,7 +628,13 @@
       toast('Paiement supprimé', 'trash-2');
       refresh();
     }));
-    $('#payBtn')?.addEventListener('click', () => paySheet(c, refresh));
+    $('#payBtn')?.addEventListener('click', () => paySheet(c, () => { pendingWa = { id, kind: 'paiement' }; refresh(); }));
+    const defKind = c.statut === 'pret' ? 'pret' : c.statut === 'livre' ? 'livre' : 'commande';
+    $('#waBtn')?.addEventListener('click', () => waSheet(defKind, c, cl));
+    if (pendingWa && pendingWa.id === id) {
+      const k = pendingWa.kind; pendingWa = null;
+      setTimeout(() => waSheet(k, c, cl), 350);
+    }
   }
 
   async function formCommande(id, params) {
@@ -714,6 +722,7 @@
       }
       await DB.put('commandes', obj);
       toast(id ? 'Commande mise à jour' : 'Commande enregistrée');
+      if (!id) pendingWa = { id: obj.id, kind: 'commande' };
       location.hash = '#/commandes/' + obj.id;
     });
     if (id) $('#suppr').addEventListener('click', async () => {
@@ -724,6 +733,73 @@
     });
   }
 
+
+
+  // ================= WhatsApp =================
+  // Numéro au format international sans « + » (ex : 22790123456)
+  function waNumber(tel) {
+    let d = String(tel || '').replace(/[^\d+]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    else if (d.startsWith('00')) d = d.slice(2);
+    else if (d && d.length <= 8) d = String(BRAND.phonePrefix || '').replace(/\D/g, '') + d;
+    return d.length >= 8 ? d : '';
+  }
+  const WA_TYPES = [
+    ['commande', 'Commande enregistrée'],
+    ['pret', 'Tenue prête'],
+    ['paiement', 'Paiement reçu'],
+    ['livre', 'Livrée / merci'],
+  ];
+  function waText(kind, c, cl) {
+    const nom = (cl?.nom || '').trim().split(/\s+/)[0] || '';
+    const shop = BRAND.name;
+    const r = reste(c), pay = paye(c);
+    const liv = c.dateLivraison ? dateFr(c.dateLivraison, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    const resteLigne = r > 0 ? `Reste à payer : ${fcfaTxt(r)}` : 'Commande entièrement payée ✅';
+    if (kind === 'pret') return `Bonjour ${nom},\n\nBonne nouvelle : votre tenue *${c.modele}* est prête ✨\nVous pouvez passer la récupérer à l'atelier ${shop}.\n\n${resteLigne}\n\nÀ très bientôt !`;
+    if (kind === 'paiement') {
+      const last = (c.paiements || []).slice(-1)[0];
+      return `Bonjour ${nom},\n\nNous avons bien reçu votre paiement${last ? ` de *${fcfaTxt(last.montant)}*` : ''} pour votre *${c.modele}*. Merci !\n\nTotal payé : ${fcfaTxt(pay)} sur ${fcfaTxt(c.prix)}\n${resteLigne}\n\n${shop}`;
+    }
+    if (kind === 'livre') return `Bonjour ${nom},\n\nMerci d'avoir choisi ${shop} pour votre tenue *${c.modele}* 🙏\nNous espérons qu'elle vous plaît. N'hésitez pas à nous recommander à vos proches !\n\n${shop} · ${BRAND.tagline}`;
+    return `Bonjour ${nom},\n\nMerci pour votre commande chez ${shop} ✂️\n\n🧵 Modèle : ${c.modele}${c.tissu ? `\n🎨 Tissu : ${c.tissu}` : ''}\n💰 Prix : ${fcfaTxt(c.prix)}\n✅ Avance reçue : ${fcfaTxt(pay)}\n⏳ ${resteLigne}${liv ? `\n📅 Livraison prévue : ${liv}` : ''}\n\nNous vous prévenons dès que votre tenue est prête. Merci de votre confiance !`;
+  }
+
+  function waSheet(kind, c, cl) {
+    const num = waNumber(cl?.telephone);
+    if (!num) {
+      sheet(`
+        <h3>Prévenir le client</h3>
+        <p>${cl ? `${esc(cl.nom)} n'a pas de numéro de téléphone enregistré.` : 'Ce client a été supprimé.'} Ajoutez son numéro pour lui envoyer un message WhatsApp.</p>
+        <div class="actions">
+          <button class="btn secondary" data-close>Plus tard</button>
+          ${cl ? `<a class="btn" href="#/clients/${cl.id}/modifier">${icon('pencil')}Ajouter le numéro</a>` : ''}
+        </div>`);
+      return;
+    }
+    sheet(`
+      <h3>${icon('message-circle', 'wa-ico')}Prévenir ${esc((cl.nom || '').split(' ')[0])} sur WhatsApp</h3>
+      <p class="muted" style="margin-bottom:10px">${esc(cl.telephone)}</p>
+      <div class="cat-chips" id="waTypes">${WA_TYPES.map(([k, l]) => `<button type="button" class="cat-chip ${k === kind ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div>
+      <label class="field" style="margin-top:12px"><span>Message (vous pouvez le modifier)</span>
+        <textarea id="waMsg" class="wa-msg" rows="9">${esc(waText(kind, c, cl))}</textarea></label>
+      <div class="actions">
+        <button class="btn secondary" data-close>Plus tard</button>
+        <a class="btn wa" id="waGo" target="_blank" rel="noopener">${icon('message-circle')}Ouvrir WhatsApp</a>
+      </div>
+      <p class="hint" style="margin-top:10px">WhatsApp s'ouvre avec le message prêt : il ne reste qu'à appuyer sur Envoyer.</p>`, (el, close) => {
+      const ta = $('#waMsg', el), go = $('#waGo', el);
+      const sync = () => { go.href = `https://wa.me/${num}?text=${encodeURIComponent(ta.value)}`; };
+      sync();
+      ta.addEventListener('input', sync);
+      $$('[data-k]', el).forEach(b => b.addEventListener('click', () => {
+        $$('[data-k]', el).forEach(x => x.classList.toggle('on', x === b));
+        ta.value = waText(b.dataset.k, c, cl); sync();
+      }));
+      go.addEventListener('click', () => setTimeout(close, 300));
+    });
+  }
+  let pendingWa = null;
 
   // ================= Finances =================
   const CAT_DEP = [
@@ -1071,7 +1147,7 @@
             <button class="btn sm secondary" id="inst">${isStandalone() ? 'Installée' : 'Installer'}</button></div>
         </section>
       </div>
-      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.5</p>
+      <p class="muted" style="text-align:center;margin-top:28px;font-size:13px">${esc(BRAND.name)} · version 0.6</p>
     `;
     $('#exp').addEventListener('click', async () => { await exportData(); reglages(); });
     $('#shr')?.addEventListener('click', async () => { await shareData(); reglages(); });

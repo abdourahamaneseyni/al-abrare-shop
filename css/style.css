@@ -747,3 +747,11 @@ button.rowi:hover { background: var(--surface-2); border-radius: 12px; }
 .btn-pair { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .transfer-tip { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; padding: 12px 14px; border-radius: 14px; background: var(--gold-soft); color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
 .transfer-tip .i { color: var(--gold); margin-top: 2px; }
+
+/* ---------- WhatsApp ---------- */
+.btn.wa { background: #1f9d55; border-color: #1f9d55; color: #fff; box-shadow: 0 6px 16px -10px rgba(31,157,85,.9); }
+.btn.wa:hover { background: #188547; }
+.sheet h3 .wa-ico { width: 22px; height: 22px; color: #1f9d55; vertical-align: -4px; margin-right: 6px; }
+.wa-msg { font: 500 14px/1.5 var(--font) !important; background: #f0f7f2 !important; border-color: #cfe6d8 !important; }
+:root[data-theme="dark"] .wa-msg { background: #17271e !important; border-color: #24402f !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wa-msg { background: #17271e !important; border-color: #24402f !important; } }
